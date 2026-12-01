@@ -23,7 +23,7 @@ export function Garment3DShowcase({
   labelText = 'PRINTREVE',
   textColor = '#35e0ff',
   autoRotate = true,
-  initialYaw = 0,
+  initialYaw = 0.436, // ~25 deg front 3/4 view
   className = 'w-full h-full',
 }: Garment3DShowcaseProps) {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -91,6 +91,25 @@ export function Garment3DShowcase({
     let modelInstance: GarmentModelInstance | null = null;
     let animId = 0;
 
+    const frameModel = (inst: GarmentModelInstance) => {
+      inst.group.position.set(0, 0, 0);
+      inst.group.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(inst.group);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      inst.group.position.sub(center);
+
+      const vFov = THREE.MathUtils.degToRad(camera.fov);
+      const aspect = Math.max(0.4, camera.aspect);
+      const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
+      const pad = 1.24; // ~12% padding on each edge
+      const distV = (size.y * pad) / (2 * Math.tan(vFov / 2));
+      const distH = (size.x * pad) / (2 * Math.tan(hFov / 2));
+      const dist = Math.max(distV, distH) + size.z * 0.55;
+      camera.position.set(0, 0, dist);
+      camera.lookAt(0, 0, 0);
+    };
+
     async function initModel() {
       try {
         if (active) setIsLoading(true);
@@ -103,8 +122,9 @@ export function Garment3DShowcase({
           return;
         }
         modelInstance = instance;
-        instance.group.rotation.set(garmentType === 'caps' ? 0.18 : 0.04, initialYaw, 0);
+        instance.group.rotation.set(garmentType === 'caps' ? 0.16 : 0.04, initialYaw, 0);
         scene.add(instance.group);
+        frameModel(instance);
         if (active) setIsLoading(false);
 
         if (labelText) {
@@ -146,11 +166,19 @@ export function Garment3DShowcase({
 
     initModel();
 
+    let lastTime = performance.now();
     const animate = () => {
       if (!active) return;
       animId = requestAnimationFrame(animate);
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
       if (modelInstance && autoRotate) {
-        modelInstance.group.rotation.y += 0.0055;
+        const draggingReel = Boolean(container.closest('.is-dragging'));
+        if (!draggingReel) {
+          modelInstance.group.rotation.y += 0.15 * dt; // ~0.15 rad/s slow turntable
+        }
       }
       renderer.render(scene, camera);
     };
@@ -163,6 +191,7 @@ export function Garment3DShowcase({
       camera.aspect = nw / nh;
       camera.updateProjectionMatrix();
       renderer.setSize(nw, nh);
+      if (modelInstance) frameModel(modelInstance);
     });
     ro.observe(container);
 

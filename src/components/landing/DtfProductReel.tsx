@@ -330,6 +330,7 @@ export function DtfProductReel() {
                           colorHex="#1c202b"
                           labelText=""
                           autoRotate
+                          initialYaw={0.436}
                         />
                       )}
                       {entry.garment === 'hoodie' && (
@@ -338,6 +339,7 @@ export function DtfProductReel() {
                           colorHex={entry.color}
                           labelText=""
                           autoRotate
+                          initialYaw={0.436}
                         />
                       )}
                       {entry.garment === 'cap' && (
@@ -346,7 +348,7 @@ export function DtfProductReel() {
                           colorHex={entry.color}
                           labelText=""
                           autoRotate
-                          initialYaw={-0.35}
+                          initialYaw={0.436}
                         />
                       )}
                       {entry.garment === 'soon' && <SoonShape />}
