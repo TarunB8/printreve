@@ -219,11 +219,18 @@ export function DtfHero() {
           }}
           className="absolute inset-0 flex items-center justify-center pointer-events-none will-change-transform"
         >
-          <div className="relative w-[min(76vw,520px)] aspect-square">
+          <div data-parallax-glow className="parallax-glow relative w-[min(76vw,520px)] aspect-square">
             <div className="absolute -left-10 top-6 w-72 h-72 rounded-full bg-[var(--brand-accent)]/20 blur-[90px]" />
             <div className="absolute -right-8 bottom-8 w-72 h-72 rounded-full bg-dtfMagenta/15 blur-[95px]" />
           </div>
         </div>
+        {/* Subtle film grain + vignette on hero stage only */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{ background: 'radial-gradient(ellipse at center, transparent 58%, rgba(0,0,0,0.22) 100%)' }}
+        />
+        <div aria-hidden="true" className="film-grain-overlay pointer-events-none absolute inset-0" />
 
         {/* 3. Realistic 3D Garment Model */}
         <div

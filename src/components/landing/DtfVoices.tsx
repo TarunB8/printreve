@@ -7,10 +7,10 @@ export function DtfVoices() {
   return (
     <section className="relative bg-[var(--page-bg)] py-20 md:py-28 px-4 sm:px-6 md:px-[6vw] border-t border-[var(--hair)]">
       <div className="max-w-[1160px] mx-auto">
-        <p data-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
+        <p data-eyebrow-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
           {voices.eyebrow}
         </p>
-        <h2 data-reveal className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)] mb-12">
+        <h2 data-word-heading className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)] mb-12">
           {voices.heading}
         </h2>
 
@@ -19,7 +19,7 @@ export function DtfVoices() {
             <figure
               key={idx}
               data-reveal
-              className="min-w-[78vw] sm:min-w-[46vw] md:min-w-0 snap-start rounded-2xl glass-dark-card p-6 flex flex-col justify-between gap-6"
+              className="tilt-card min-w-[78vw] sm:min-w-[46vw] md:min-w-0 snap-start rounded-2xl glass-dark-card p-6 flex flex-col justify-between gap-6"
             >
               <div>
                 {item.placeholder && (

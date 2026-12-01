@@ -33,10 +33,10 @@ export function DtfContact() {
       <div className="max-w-[1160px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
         {/* Left */}
         <div className="lg:col-span-6 space-y-6">
-          <p data-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
+          <p data-eyebrow-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
             {contact.eyebrow}
           </p>
-          <h2 id="contact-title" data-reveal className="font-michroma text-dtf-display text-[var(--ink-primary)]">
+          <h2 id="contact-title" data-word-heading className="font-michroma text-dtf-display text-[var(--ink-primary)]">
             {contact.heading}
           </h2>
           <p data-reveal className="font-manrope text-base leading-relaxed text-[var(--ink-muted)] max-w-md">
@@ -51,7 +51,7 @@ export function DtfContact() {
               href={buildWhatsAppUrl(brand.greeting)}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-12 px-7 rounded-full bg-[var(--ink-primary)] text-[var(--page-bg)] hover:bg-[var(--brand-accent)] hover:text-white font-manrope text-sm font-semibold items-center justify-center transition-colors"
+              className="magnetic-cta inline-flex h-12 px-7 rounded-full bg-[var(--ink-primary)] text-[var(--page-bg)] hover:bg-[var(--brand-accent)] hover:text-white font-manrope text-sm font-semibold items-center justify-center transition-colors"
             >
               Chat on WhatsApp
             </a>
@@ -127,7 +127,7 @@ export function DtfContact() {
 
           <button
             type="submit"
-            className="w-full h-12 rounded-full bg-[var(--brand-accent)] text-[var(--accent-fg)] hover:bg-[var(--brand-hover)] font-manrope text-sm font-bold transition-colors"
+            className="magnetic-cta w-full h-12 rounded-full bg-[var(--brand-accent)] text-[var(--accent-fg)] hover:bg-[var(--brand-hover)] font-manrope text-sm font-bold transition-colors"
           >
             Send enquiry on WhatsApp
           </button>

@@ -11,10 +11,10 @@ export function DtfWhyDtf() {
     >
       <div className="max-w-[1160px] mx-auto space-y-14">
         <div className="max-w-[46rem]">
-          <p data-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
+          <p data-eyebrow-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
             {why.eyebrow}
           </p>
-          <h2 data-reveal className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)]">
+          <h2 data-word-heading className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)]">
             {why.heading}
           </h2>
           <p data-reveal className="mt-5 font-manrope text-[1rem] leading-relaxed text-[var(--ink-muted)]">
@@ -28,7 +28,7 @@ export function DtfWhyDtf() {
             <div
               key={item.term}
               data-reveal
-              className="rounded-2xl glass-dark-card p-5 space-y-2"
+              className="tilt-card rounded-2xl glass-dark-card p-5 space-y-2"
             >
               <h3 className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">{item.term}</h3>
               <p className="font-manrope text-sm leading-relaxed text-[var(--ink-muted)]">{item.def}</p>
@@ -57,8 +57,13 @@ export function DtfWhyDtf() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--hair)]">
-              {why.rows.map((row) => (
-                <tr key={row.label} className="hover:bg-[var(--brand-secondary)]/40 transition-colors">
+              {why.rows.map((row, rowIdx) => (
+                <tr
+                  key={row.label}
+                  data-stagger-row
+                  style={{ '--sd': `${rowIdx * 65}ms` } as React.CSSProperties}
+                  className="hover:bg-[var(--brand-secondary)]/40 transition-colors"
+                >
                   <td className="py-4 px-5 font-semibold text-[var(--ink-primary)]">{row.label}</td>
                   {row.cells.map((cell, idx) => (
                     <td

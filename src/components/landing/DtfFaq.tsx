@@ -13,10 +13,10 @@ export function DtfFaq() {
       className="relative bg-[var(--page-bg)] py-20 md:py-28 px-4 sm:px-6 md:px-[6vw] border-t border-[var(--hair)]"
     >
       <div className="max-w-[880px] mx-auto">
-        <p data-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
+        <p data-eyebrow-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
           {faq.eyebrow}
         </p>
-        <h2 id="faq-title" data-reveal className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)] mb-10">
+        <h2 id="faq-title" data-word-heading className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)] mb-10">
           {faq.heading}
         </h2>
 
@@ -25,7 +25,11 @@ export function DtfFaq() {
             const isOpen = openIndex === idx;
             const panelId = `faq-panel-${idx}`;
             return (
-              <div key={item.q}>
+              <div
+                key={item.q}
+                data-stagger-row
+                style={{ '--sd': `${idx * 55}ms` } as React.CSSProperties}
+              >
                 <button
                   type="button"
                   aria-expanded={isOpen}
@@ -48,10 +52,12 @@ export function DtfFaq() {
                 <div
                   id={panelId}
                   role="region"
-                  hidden={!isOpen}
-                  className="pb-5 pr-8 font-manrope text-sm leading-relaxed text-[var(--ink-muted)]"
+                  data-open={isOpen ? 'true' : 'false'}
+                  className="faq-accordion-content"
                 >
-                  {item.a}
+                  <div className="faq-accordion-inner pb-5 pr-8 font-manrope text-sm leading-relaxed text-[var(--ink-muted)]">
+                    {item.a}
+                  </div>
                 </div>
               </div>
             );

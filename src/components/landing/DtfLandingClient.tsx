@@ -15,6 +15,7 @@ import { DtfVoices } from './DtfVoices';
 import { DtfFaq } from './DtfFaq';
 import { DtfContact } from './DtfContact';
 import { DtfWhatsAppButton } from './DtfWhatsAppButton';
+import { CinematicMotion } from './CinematicMotion';
 
 export default function DtfLandingClient() {
   const reducedMotion = useReducedMotion();
@@ -27,8 +28,9 @@ export default function DtfLandingClient() {
   return (
     <div
       ref={rootRef}
-      className="w-full bg-[var(--page-bg)] text-[var(--ink-primary)] selection:bg-[var(--brand-accent)] selection:text-white transition-colors"
+      className="w-full bg-[var(--page-bg)] text-[var(--ink-primary)] selection:bg-[var(--brand-accent)] selection:text-[var(--accent-fg)] transition-colors"
     >
+      <CinematicMotion />
       <DtfHero />
       <DtfIntro />
       <DtfProductReel />

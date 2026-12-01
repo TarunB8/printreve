@@ -119,10 +119,10 @@ export function DtfStudioSection() {
       <div className="max-w-[1200px] mx-auto">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
           <div>
-            <p data-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
+            <p data-eyebrow-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
               {studio.eyebrow}
             </p>
-            <h2 id="studio-title" data-reveal className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)]">
+            <h2 id="studio-title" data-word-heading className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)]">
               {studio.heading}
             </h2>
             <p data-reveal className="mt-4 max-w-[40rem] font-manrope text-base text-[var(--ink-muted)]">
@@ -131,7 +131,7 @@ export function DtfStudioSection() {
           </div>
           <Link
             href="/studio"
-            className="shrink-0 h-10 px-5 rounded-full bg-[var(--ink-primary)] text-[var(--page-bg)] hover:bg-[var(--brand-accent)] hover:text-white font-manrope text-xs font-semibold inline-flex items-center justify-center transition-colors"
+            className="magnetic-cta shrink-0 h-10 px-5 rounded-full bg-[var(--ink-primary)] text-[var(--page-bg)] hover:bg-[var(--brand-accent)] hover:text-white font-manrope text-xs font-semibold inline-flex items-center justify-center transition-colors"
           >
             Open Full 3D Studio &rarr;
           </Link>
@@ -354,7 +354,7 @@ export function DtfStudioSection() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
               <Link
                 href="/studio"
-                className="h-11 rounded-full bg-[var(--brand-accent)] text-[var(--accent-fg)] hover:bg-[var(--brand-hover)] font-manrope text-xs font-bold flex items-center justify-center transition-colors"
+                className="magnetic-cta h-11 rounded-full bg-[var(--brand-accent)] text-[var(--accent-fg)] hover:bg-[var(--brand-hover)] font-manrope text-xs font-bold flex items-center justify-center transition-colors"
               >
                 Customise &amp; Order
               </Link>

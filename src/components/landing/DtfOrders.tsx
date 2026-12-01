@@ -15,10 +15,10 @@ export function DtfOrders() {
       <div className="max-w-[1160px] mx-auto">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-12">
           <div>
-            <p data-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
+            <p data-eyebrow-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
               {orders.eyebrow}
             </p>
-            <h2 id="orders-title" data-reveal className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)]">
+            <h2 id="orders-title" data-word-heading className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)]">
               {orders.heading}
             </h2>
           </div>
@@ -37,7 +37,7 @@ export function DtfOrders() {
               <div
                 key={tier.name}
                 data-reveal
-                className={`relative rounded-2xl p-[1px] transition-transform duration-300 hover:-translate-y-1 ${
+                className={`tilt-card relative rounded-2xl p-[1px] ${
                   tier.featured
                     ? 'bg-gradient-to-br from-[var(--brand-accent)] via-[#ff3d9a] to-[var(--ink-primary)] shadow-[0_18px_40px_-12px_rgba(217,119,69,0.25)]'
                     : 'bg-[var(--hair)]'
@@ -47,7 +47,7 @@ export function DtfOrders() {
                   <div>
                     <div className="flex items-center justify-between">
                       {/* 1, 2, or 3 concentric rings */}
-                      <svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true">
+                      <svg className="ring-group" width="46" height="46" viewBox="0 0 46 46" aria-hidden="true">
                         {Array.from({ length: tier.rings }).map((_, rIdx) => (
                           <circle
                             key={rIdx}
@@ -58,6 +58,7 @@ export function DtfOrders() {
                             stroke={tier.featured ? 'var(--brand-accent)' : 'var(--ink-primary)'}
                             strokeOpacity={1 - rIdx * 0.25}
                             strokeWidth="1.5"
+                            className="ring-draw"
                           />
                         ))}
                       </svg>
@@ -87,7 +88,7 @@ export function DtfOrders() {
                   <div className="space-y-2.5">
                     <Link
                       href={primaryHref}
-                      className={`w-full h-11 rounded-full font-manrope text-xs font-semibold flex items-center justify-center transition-colors ${
+                      className={`magnetic-cta w-full h-11 rounded-full font-manrope text-xs font-semibold flex items-center justify-center transition-colors ${
                         tier.featured
                           ? 'bg-[var(--brand-accent)] text-[var(--accent-fg)] hover:bg-[var(--brand-hover)]'
                           : 'bg-[var(--ink-primary)] text-[var(--page-bg)] hover:opacity-90'

@@ -295,3 +295,146 @@ html.lenis body {
 .is-dragging .reel-card-3d {
   pointer-events: none !important;
 }
+
+/* ------------------------------------------------------------------
+   Part D: Cinematic Motion Layer (CSS + rAF vars)
+   ------------------------------------------------------------------ */
+.film-grain-overlay {
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+}
+
+[data-eyebrow-reveal] {
+  opacity: 0;
+  letter-spacing: 0.3em;
+  transition: opacity 0.8s cubic-bezier(0.2, 0.7, 0.1, 1), letter-spacing 0.9s cubic-bezier(0.2, 0.7, 0.1, 1);
+}
+[data-eyebrow-reveal].is-in {
+  opacity: 1;
+  letter-spacing: 0.16em;
+}
+
+.word-mask {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+.word-inner {
+  display: inline-block;
+  transform: translate3d(0, 100%, 0);
+  transition: transform 0.75s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: var(--wd, 0ms);
+}
+.is-in .word-inner {
+  transform: translate3d(0, 0, 0);
+}
+
+[data-stagger-row] {
+  opacity: 0;
+  transform: translate3d(0, 12px, 0);
+  transition: opacity 0.6s ease, transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: var(--sd, 0ms);
+}
+[data-stagger-row].is-in {
+  opacity: 1;
+  transform: none;
+}
+
+.ring-draw {
+  stroke-dasharray: 220;
+  stroke-dashoffset: 220;
+  transition: stroke-dashoffset 1.1s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.is-in .ring-draw {
+  stroke-dashoffset: 0;
+}
+
+.seam-wipe {
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 1.1s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.seam-wipe.is-in {
+  transform: scaleX(1);
+}
+
+.parallax-glow {
+  transform: translate3d(0, var(--py, 0px), 0);
+  will-change: transform;
+}
+
+.faq-accordion-content {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
+}
+.faq-accordion-content[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.faq-accordion-inner {
+  overflow: hidden;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tilt-card {
+    position: relative;
+    transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.35s ease, box-shadow 0.35s ease;
+    will-change: transform;
+  }
+  .tilt-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 50%), rgba(53, 224, 255, 0.14), transparent 70%);
+    transition: opacity 0.3s ease;
+  }
+  .tilt-card:hover::after {
+    opacity: 1;
+  }
+
+  .magnetic-cta {
+    position: relative;
+    overflow: hidden;
+    transform: translate3d(var(--tx, 0px), var(--ty, 0px), 0);
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+  }
+  .magnetic-cta::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.24) 50%, transparent 70%);
+    transform: translateX(-120%);
+    transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+    pointer-events: none;
+  }
+  .magnetic-cta:hover::before {
+    transform: translateX(120%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-eyebrow-reveal],
+  .word-inner,
+  [data-stagger-row],
+  .ring-draw,
+  .seam-wipe,
+  .tilt-card,
+  .magnetic-cta,
+  .parallax-glow {
+    opacity: 1 !important;
+    transform: none !important;
+    letter-spacing: 0.16em !important;
+    stroke-dashoffset: 0 !important;
+    transition: none !important;
+  }
+  .film-grain-overlay {
+    display: none;
+  }
+}
