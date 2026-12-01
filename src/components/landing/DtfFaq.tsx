@@ -1,0 +1,63 @@
+'use client';
+
+import React, { useState } from 'react';
+import { faq } from '@/content/dtfLanding';
+
+export function DtfFaq() {
+  const [openIndex, setOpenIndex] = useState<number | null>(0);
+
+  return (
+    <section
+      id="faq"
+      aria-labelledby="faq-title"
+      className="relative bg-[var(--page-bg)] py-20 md:py-28 px-4 sm:px-6 md:px-[6vw] border-t border-[var(--hair)]"
+    >
+      <div className="max-w-[880px] mx-auto">
+        <p data-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
+          {faq.eyebrow}
+        </p>
+        <h2 id="faq-title" data-reveal className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)] mb-10">
+          {faq.heading}
+        </h2>
+
+        <div className="divide-y divide-[var(--hair)] border-y border-[var(--hair)]">
+          {faq.items.map((item, idx) => {
+            const isOpen = openIndex === idx;
+            const panelId = `faq-panel-${idx}`;
+            return (
+              <div key={item.q}>
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  aria-controls={panelId}
+                  onClick={() => setOpenIndex(isOpen ? null : idx)}
+                  className="w-full py-5 flex items-center justify-between gap-6 text-left group"
+                >
+                  <span className="font-manrope text-base md:text-lg font-semibold text-[var(--ink-primary)] group-hover:text-[var(--brand-accent)] transition-colors">
+                    {item.q}
+                  </span>
+                  <span
+                    className={`font-mono text-lg text-[var(--brand-accent)] shrink-0 transition-transform duration-300 ${
+                      isOpen ? 'rotate-45' : ''
+                    }`}
+                    aria-hidden="true"
+                  >
+                    +
+                  </span>
+                </button>
+                <div
+                  id={panelId}
+                  role="region"
+                  hidden={!isOpen}
+                  className="pb-5 pr-8 font-manrope text-sm leading-relaxed text-[var(--ink-muted)]"
+                >
+                  {item.a}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}

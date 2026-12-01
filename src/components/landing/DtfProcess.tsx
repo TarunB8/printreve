@@ -1,0 +1,258 @@
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import { process } from '@/content/dtfLanding';
+import { clamp, easeOutCubic, pinProgress, range } from '@/lib/math';
+import { onFrame } from '@/lib/scroll';
+
+const SECTION_VH = 260;
+const WINDOW = [0.06, 0.92] as const;
+
+const NODES: [number, number][] = [
+  [120, 420],
+  [340, 200],
+  [600, 420],
+  [860, 200],
+  [1080, 420],
+];
+
+const LEGS = NODES.slice(0, -1).map(([x0, y0], i) => {
+  const [x1, y1] = NODES[i + 1];
+  return `M ${x0} ${y0} C ${x0 + 90} ${y0}, ${x1 - 90} ${y1}, ${x1} ${y1}`;
+});
+
+export function DtfProcess() {
+  const rootRef = useRef<HTMLElement>(null);
+  const legRefs = useRef<SVGPathElement[]>([]);
+  const nodeRefs = useRef<SVGGElement[]>([]);
+  const filmRef = useRef<SVGGElement>(null);
+  const tempRef = useRef<HTMLSpanElement>(null);
+  const [leg, setLeg] = useState(0);
+
+  useEffect(() => {
+    let lastP = -1;
+    let current = 0;
+
+    return onFrame(() => {
+      const root = rootRef.current;
+      if (!root) return;
+      const { p, rect, vh } = pinProgress(root);
+      if (rect.bottom < 0 || rect.top > vh) return;
+      if (Math.abs(p - lastP) < 0.00005) return;
+      lastP = p;
+
+      const u = range(p, ...WINDOW) * process.legs.length;
+      const activeStep = clamp(Math.floor(u), 0, process.legs.length - 1);
+      if (activeStep !== current) {
+        current = activeStep;
+        setLeg(activeStep);
+      }
+
+      const activeCurve = clamp(Math.floor(u), 0, LEGS.length - 1);
+
+      legRefs.current.forEach((path, i) => {
+        if (!path) return;
+        const k = easeOutCubic(clamp(u - i));
+        path.style.strokeDashoffset = String(1 - k);
+        if (i === activeCurve && filmRef.current) {
+          const pt = path.getPointAtLength(path.getTotalLength() * k);
+          filmRef.current.setAttribute('transform', `translate(${pt.x} ${pt.y})`);
+        }
+      });
+
+      nodeRefs.current.forEach((node, i) => {
+        if (!node) return;
+        const nProgress = clamp((u - i + 0.35) * 1.4);
+        node.style.opacity = String(0.28 + nProgress * 0.72);
+      });
+
+      if (tempRef.current) {
+        const pressProgress = easeOutCubic(clamp(u - 3));
+        tempRef.current.textContent = String(Math.round(pressProgress * 160));
+      }
+    });
+  }, []);
+
+  const currentLeg = process.legs[leg];
+
+  return (
+    <section
+      ref={rootRef}
+      id="process"
+      aria-labelledby="process-title"
+      className="relative bg-[var(--page-bg)] border-t border-[var(--hair)]"
+      style={{ height: `${SECTION_VH}svh` }}
+    >
+      <div className="sticky top-0 flex h-screen-s flex-col overflow-hidden px-4 pt-20 pb-8 sm:px-6 md:px-[6vw] md:pt-24">
+        <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+          <div>
+            <p className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">{process.eyebrow}</p>
+            <h2 id="process-title" className="mt-3 max-w-[22ch] font-michroma text-dtf-display text-[var(--ink-primary)]">
+              {process.heading}
+            </h2>
+          </div>
+          <div className="text-left md:text-right">
+            <p className="font-mono text-dtf-label text-[var(--ink-muted)] uppercase" aria-live="off">
+              {process.counterLabel}{' '}
+              <span ref={tempRef} className="text-[var(--brand-accent)] tabular-nums font-bold">
+                0
+              </span>{' '}
+              °C
+            </p>
+            <p className="font-mono text-[0.625rem] tracking-[0.12em] text-[var(--ink-muted)] uppercase mt-0.5">
+              {process.counterNote}
+            </p>
+          </div>
+        </div>
+
+        {/* Copy block sits cleanly on mobile & desktop */}
+        <div className="mt-4 md:hidden border-b border-[var(--hair)] pb-3">
+          <p className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
+            {currentLeg.step} · {leg + 1}/{process.legs.length}
+          </p>
+          <h3 className="mt-1 font-michroma text-sm tracking-[0.08em] text-[var(--ink-primary)] uppercase">{currentLeg.title}</h3>
+          <p className="mt-1 font-manrope text-xs leading-relaxed text-[var(--ink-muted)]">{currentLeg.body}</p>
+        </div>
+
+        <div className="relative flex min-h-0 flex-1 items-center">
+          <svg
+            viewBox="0 0 1200 640"
+            preserveAspectRatio="xMidYMid meet"
+            className="h-auto max-h-full w-full"
+            role="img"
+            aria-label="Five-step DTF printing process from artwork to heat press and peel"
+          >
+            <defs>
+              <linearGradient id="dtf-process-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#D97745" />
+                <stop offset="50%" stopColor="#ff3d9a" />
+                <stop offset="100%" stopColor="#171717" />
+              </linearGradient>
+            </defs>
+
+            {/* Ghost dashed tracks */}
+            {LEGS.map((d, i) => (
+              <path
+                key={`g-${i}`}
+                d={d}
+                fill="none"
+                stroke="#171717"
+                strokeOpacity="0.14"
+                strokeWidth="2"
+                strokeDasharray="4 7"
+              />
+            ))}
+
+            {/* Inked gradient legs */}
+            {LEGS.map((d, i) => (
+              <path
+                key={`l-${i}`}
+                ref={(el) => {
+                  if (el) legRefs.current[i] = el;
+                }}
+                d={d}
+                pathLength={1}
+                fill="none"
+                stroke="url(#dtf-process-grad)"
+                strokeWidth="3.5"
+                strokeLinecap="round"
+                strokeDasharray="1 1"
+                strokeDashoffset="1"
+              />
+            ))}
+
+            {/* 5 Process Nodes with icons */}
+            {NODES.map(([cx, cy], i) => (
+              <g
+                key={i}
+                ref={(el) => {
+                  if (el) nodeRefs.current[i] = el;
+                }}
+                transform={`translate(${cx} ${cy})`}
+                style={{ opacity: i === 0 ? 1 : 0.35 }}
+              >
+                <circle r="34" fill="#FFFFFF" stroke="rgba(23,23,23,0.16)" strokeWidth="1.5" />
+                <circle r="42" fill="none" stroke="rgba(217,119,69,0.28)" strokeWidth="1" />
+
+                {/* Node Icons */}
+                {i === 0 && (
+                  <path d="M-10 -12 H4 L10 -6 V12 H-10 Z M2 -12 V-6 H10" fill="none" stroke="#D97745" strokeWidth="2" />
+                )}
+                {i === 1 && (
+                  <path d="M-13 -4 H13 V8 H-13 Z M-8 -12 H8 V-4 H-8 Z M-7 8 V13 H7 V8" fill="none" stroke="#171717" strokeWidth="2" />
+                )}
+                {i === 2 && (
+                  <g fill="#D97745">
+                    <circle cx="-7" cy="-6" r="2.2" />
+                    <circle cx="5" cy="-8" r="2" />
+                    <circle cx="0" cy="0" r="2.5" />
+                    <circle cx="-6" cy="7" r="2" />
+                    <circle cx="7" cy="6" r="2.2" />
+                  </g>
+                )}
+                {i === 3 && (
+                  <path d="M-10 8 C-10 -2 -2 -2 -2 -10 M0 10 C0 0 8 0 8 -8 M-14 12 H14" fill="none" stroke="#ff3d9a" strokeWidth="2" strokeLinecap="round" />
+                )}
+                {i === 4 && (
+                  <path d="M-13 -8 H13 M-10 -2 H10 V10 H-10 Z" fill="none" stroke="#171717" strokeWidth="2" />
+                )}
+
+                <text
+                  y="62"
+                  textAnchor="middle"
+                  fill="var(--ink-primary)"
+                  fontFamily="IBM Plex Mono, monospace"
+                  fontSize="12"
+                  fontWeight="600"
+                  letterSpacing="2"
+                >
+                  {process.legs[i].title.toUpperCase()}
+                </text>
+              </g>
+            ))}
+
+            {/* Riding PET film sheet capsule */}
+            <g ref={filmRef} transform={`translate(${NODES[0][0]} ${NODES[0][1]})`}>
+              <rect
+                x="-14"
+                y="-10"
+                width="28"
+                height="20"
+                rx="4"
+                fill="var(--surface-bg)"
+                fillOpacity="0.92"
+                stroke="var(--brand-accent)"
+                strokeWidth="2"
+              />
+            </g>
+          </svg>
+        </div>
+
+        {/* Desktop Current Leg Readout */}
+        <div className="hidden md:grid gap-4 border-t border-[var(--hair)] pt-5 md:grid-cols-[auto_1fr_auto] md:items-end md:gap-10">
+          <p className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
+            {currentLeg.step} · {leg + 1}/{process.legs.length}
+          </p>
+          <div key={leg} className="animate-[leg-in_0.6s_cubic-bezier(0.2,0.7,0.1,1)]" aria-live="polite">
+            <h3 className="font-michroma text-[1.25rem] tracking-[0.08em] text-[var(--ink-primary)] uppercase">
+              {currentLeg.title}
+            </h3>
+            <p className="mt-1.5 max-w-[42rem] font-manrope text-[0.95rem] leading-relaxed text-[var(--ink-muted)]">
+              {currentLeg.body}
+            </p>
+          </div>
+          <div className="flex gap-1.5" aria-hidden="true">
+            {process.legs.map((_, i) => (
+              <span
+                key={i}
+                className={`h-1 w-8 rounded-full transition-colors duration-500 ${
+                  i <= leg ? 'bg-[var(--brand-accent)]' : 'bg-[var(--hair)]'
+                }`}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
