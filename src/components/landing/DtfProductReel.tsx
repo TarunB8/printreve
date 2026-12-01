@@ -2,8 +2,9 @@
 
 import React, { useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { intro, range } from '@/content/dtfLanding';
-import { clamp, pinProgress, range as mapRange } from '@/lib/math';
+import { clamp, lerp, pinProgress, range as mapRange } from '@/lib/math';
 import { onFrame } from '@/lib/scroll';
 import { SoonShape } from './Garments';
 import { Garment3DShowcase } from './Garment3DShowcase';
@@ -17,28 +18,105 @@ export function DtfProductReel() {
   const cardRefs = useRef<HTMLLIElement[]>([]);
   const barRef = useRef<HTMLSpanElement>(null);
   const countRef = useRef<HTMLSpanElement>(null);
+  const hintRef = useRef<HTMLDivElement>(null);
+
+  // Single-position model refs (no React state per frame)
+  const scrollPosRef = useRef(0);
+  const offsetRef = useRef(0);
+  const currentRef = useRef(0);
+  const spanRef = useRef(1);
+  const velRef = useRef(0);
+  const isDraggingRef = useRef(false);
+  const movedRef = useRef(false);
+  const dragStartRef = useRef({ x: 0, startOffset: 0, lastX: 0, lastTime: 0 });
+  const interactedRef = useRef(false);
+
+  const dismissHint = () => {
+    if (!interactedRef.current) {
+      interactedRef.current = true;
+      if (hintRef.current) {
+        hintRef.current.style.opacity = '0';
+        hintRef.current.style.pointerEvents = 'none';
+      }
+    }
+  };
+
+  const stepCard = (dir: -1 | 1) => {
+    dismissHint();
+    const firstCard = cardRefs.current[0];
+    const stepSize = firstCard ? firstCard.offsetWidth + 24 : 340;
+    const span = spanRef.current;
+    const scrollPos = scrollPosRef.current;
+    offsetRef.current = clamp(offsetRef.current + dir * stepSize, -scrollPos, span - scrollPos);
+    velRef.current = 0;
+  };
 
   useEffect(() => {
-    let lastP = -1;
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 0) {
+        e.preventDefault();
+        dismissHint();
+        const span = spanRef.current;
+        const scrollPos = scrollPosRef.current;
+        offsetRef.current = clamp(offsetRef.current + e.deltaX, -scrollPos, span - scrollPos);
+        velRef.current = 0;
+      }
+    };
+
+    viewport.addEventListener('wheel', handleWheel, { passive: false });
+    return () => viewport.removeEventListener('wheel', handleWheel);
+  }, []);
+
+  useEffect(() => {
+    let lastCount = -1;
+
     return onFrame(() => {
       const root = rootRef.current;
       const viewport = viewportRef.current;
       const track = trackRef.current;
       if (!root || !viewport || !track) return;
+
       const { p, rect, vh } = pinProgress(root);
       if (rect.bottom < 0 || rect.top > vh) return;
-      if (Math.abs(p - lastP) < 0.00005) return;
-      lastP = p;
 
-      const vw = window.innerWidth;
+      const span = Math.max(1, track.scrollWidth - viewport.clientWidth + 32);
+      spanRef.current = span;
+
       const k = mapRange(p, 0.04, 0.96);
-      const travel = Math.max(0, track.scrollWidth - viewport.clientWidth + 32);
-      track.style.transform = `translate3d(${-k * travel}px, 0, 0)`;
+      const scrollPos = k * span;
+      scrollPosRef.current = scrollPos;
+
+      // Inertia when not actively dragging
+      if (!isDraggingRef.current && Math.abs(velRef.current) >= 0.05) {
+        offsetRef.current = clamp(
+          offsetRef.current + velRef.current,
+          -scrollPos,
+          span - scrollPos
+        );
+        velRef.current *= 0.92;
+      } else if (!isDraggingRef.current && Math.abs(velRef.current) < 0.05) {
+        velRef.current = 0;
+      }
+
+      // Clamp offset in case page scroll changed scrollPos
+      offsetRef.current = clamp(offsetRef.current, -scrollPos, span - scrollPos);
+
+      const finalPos = clamp(scrollPos + offsetRef.current, 0, span);
+      const smoothed = Math.abs(finalPos - currentRef.current) < 0.1
+        ? finalPos
+        : lerp(currentRef.current, finalPos, 0.12);
+      currentRef.current = smoothed;
+
+      track.style.transform = `translate3d(${-smoothed}px, 0, 0)`;
 
       const vpRect = viewport.getBoundingClientRect();
       const focusCenter = vpRect.left + vpRect.width * 0.42;
       let nearest = 0;
       let best = Infinity;
+
       cardRefs.current.forEach((card, i) => {
         if (!card) return;
         const r = card.getBoundingClientRect();
@@ -52,10 +130,99 @@ export function DtfProductReel() {
         }
       });
 
-      if (barRef.current) barRef.current.style.transform = `scaleX(${k})`;
-      if (countRef.current) countRef.current.textContent = `0${nearest + 1}`;
+      const combinedProgress = span > 0 ? clamp(smoothed / span) : 0;
+      if (barRef.current) barRef.current.style.transform = `scaleX(${combinedProgress})`;
+      if (countRef.current && nearest !== lastCount) {
+        lastCount = nearest;
+        countRef.current.textContent = `0${nearest + 1}`;
+      }
     });
   }, []);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+
+    dismissHint();
+    isDraggingRef.current = true;
+    movedRef.current = false;
+    velRef.current = 0;
+    dragStartRef.current = {
+      x: e.clientX,
+      startOffset: offsetRef.current,
+      lastX: e.clientX,
+      lastTime: performance.now(),
+    };
+
+    try {
+      viewport.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture unavailable
+    }
+    viewport.style.cursor = 'grabbing';
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingRef.current) return;
+    const viewport = viewportRef.current;
+    const dx = e.clientX - dragStartRef.current.x;
+
+    if (Math.abs(dx) > 6 && !movedRef.current) {
+      movedRef.current = true;
+      viewport?.classList.add('is-dragging');
+    }
+
+    const span = spanRef.current;
+    const scrollPos = scrollPosRef.current;
+    offsetRef.current = clamp(
+      dragStartRef.current.startOffset - dx,
+      -scrollPos,
+      span - scrollPos
+    );
+
+    const now = performance.now();
+    const dt = Math.max(8, now - dragStartRef.current.lastTime);
+    const stepDx = e.clientX - dragStartRef.current.lastX;
+    velRef.current = (-stepDx / dt) * 16;
+    dragStartRef.current.lastX = e.clientX;
+    dragStartRef.current.lastTime = now;
+  };
+
+  const handlePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDraggingRef.current) return;
+    isDraggingRef.current = false;
+    const viewport = viewportRef.current;
+    if (viewport) {
+      try {
+        if (viewport.hasPointerCapture(e.pointerId)) {
+          viewport.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // ignore
+      }
+      viewport.style.cursor = 'grab';
+      viewport.classList.remove('is-dragging');
+    }
+  };
+
+  const handleClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (movedRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      movedRef.current = false;
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      stepCard(1);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      stepCard(-1);
+    }
+  };
 
   return (
     <section
@@ -67,34 +234,74 @@ export function DtfProductReel() {
     >
       <div className="sticky top-0 flex h-screen-s flex-col justify-center overflow-hidden pt-20 md:flex-row md:items-center md:pt-0">
         <div className="relative z-20 shrink-0 bg-[var(--page-bg)] px-4 sm:px-6 md:w-[34vw] md:pl-[6vw] md:pr-8">
-          <p className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">{intro.eyebrow}</p>
-          <h2 id="range-title" className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)]">
+          <p className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase" data-reveal>
+            {intro.eyebrow}
+          </p>
+          <h2 id="range-title" className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)]" data-reveal>
             {intro.heading}
           </h2>
           <p className="mt-5 max-w-[26rem] font-manrope text-[0.95rem] leading-relaxed text-[var(--ink-muted)] max-md:hidden">
             {intro.body}
           </p>
-          <div
-            className="mt-8 flex items-center gap-4 font-mono text-dtf-label text-[var(--ink-muted)] uppercase max-md:hidden"
-            aria-hidden="true"
-          >
+
+          <div className="mt-6 md:mt-8 flex items-center gap-4 font-mono text-dtf-label text-[var(--ink-muted)] uppercase">
             <span>
               <span ref={countRef} className="text-[var(--ink-primary)] font-bold">
                 01
               </span>{' '}
               / 0{range.length}
             </span>
-            <span className="relative h-px w-32 bg-[var(--hair)]">
+            <span className="relative h-px w-24 sm:w-32 bg-[var(--hair)]" aria-hidden="true">
               <span
                 ref={barRef}
                 className="absolute inset-0 origin-left bg-[var(--brand-accent)]"
                 style={{ transform: 'scaleX(0)' }}
               />
             </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => stepCard(-1)}
+                aria-label="Previous garment"
+                className="w-8 h-8 rounded-full border border-[var(--hair)] bg-[var(--surface-bg)] text-[var(--ink-primary)] hover:border-[var(--brand-accent)] hover:text-[var(--brand-accent)] flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => stepCard(1)}
+                aria-label="Next garment"
+                className="w-8 h-8 rounded-full border border-[var(--hair)] bg-[var(--surface-bg)] text-[var(--ink-primary)] hover:border-[var(--brand-accent)] hover:text-[var(--brand-accent)] flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
 
-        <div ref={viewportRef} className="mt-8 min-w-0 flex-1 overflow-hidden md:mt-0">
+        <div
+          ref={viewportRef}
+          tabIndex={0}
+          role="region"
+          aria-roledescription="carousel"
+          aria-label="Product range"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
+          onClickCapture={handleClickCapture}
+          onKeyDown={handleKeyDown}
+          className="relative mt-8 min-w-0 flex-1 overflow-hidden md:mt-0 cursor-grab select-none touch-pan-y focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-accent)] rounded-2xl"
+        >
+          {/* Interaction hint chip */}
+          <div
+            ref={hintRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute top-3 right-6 z-30 rounded-full border border-[var(--hair)] bg-[var(--surface-bg)]/85 px-3 py-1 font-mono text-[10px] tracking-[0.14em] text-[var(--ink-muted)] uppercase backdrop-blur-md transition-opacity duration-500"
+          >
+            Drag or scroll &harr;
+          </div>
+
           <ol
             ref={trackRef}
             className="flex gap-5 pl-4 pr-8 will-change-transform sm:pl-6 md:gap-7 md:pl-4 md:pr-16"
@@ -107,7 +314,7 @@ export function DtfProductReel() {
                 }}
                 className="w-[74vw] shrink-0 origin-bottom sm:w-[46vw] md:w-[clamp(17rem,25vw,24rem)]"
               >
-                <Link href={entry.href} className="group block">
+                <Link href={entry.href} draggable={false} className="group block">
                   <div className="relative aspect-[4/5] overflow-hidden rounded-2xl glass-dark-card p-4 flex items-center justify-center">
                     <span className="absolute top-3.5 left-3.5 z-10 rounded-full bg-[#171717] px-3 py-1 font-mono text-[0.625rem] tracking-[0.14em] text-white uppercase">
                       {entry.soon ? 'COMING SOON' : entry.tag}
@@ -116,7 +323,7 @@ export function DtfProductReel() {
                       Explore &rarr;
                     </span>
 
-                    <div className="w-full h-full transition-transform duration-500 group-hover:scale-105">
+                    <div className="reel-card-3d w-full h-full transition-transform duration-500 group-hover:scale-105">
                       {entry.garment === 'tee' && (
                         <Garment3DShowcase
                           garmentType="t-shirts"
