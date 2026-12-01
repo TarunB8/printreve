@@ -5,7 +5,10 @@ import { why } from '@/content/dtfLanding';
 
 export function DtfWhyDtf() {
   return (
-    <section className="relative bg-[var(--page-bg)] py-20 md:py-28 px-4 sm:px-6 md:px-[6vw] border-t border-[var(--hair)]">
+    <section
+      id="why-dtf"
+      className="relative bg-[var(--page-bg)] py-20 md:py-28 px-4 sm:px-6 md:px-[6vw] border-t border-[var(--hair)]"
+    >
       <div className="max-w-[1160px] mx-auto space-y-14">
         <div className="max-w-[46rem]">
           <p data-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
