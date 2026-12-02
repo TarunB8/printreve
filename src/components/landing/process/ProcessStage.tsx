@@ -5,7 +5,27 @@ import * as THREE from 'three';
 import { getQualityProfile, subscribeQuality } from '@/lib/adaptiveQuality';
 import { acquireWebGLSlot } from '@/lib/webglBudget';
 import { registerPerfRenderer } from '@/lib/perfTelemetry';
-import { createProcessScene, ProcessSceneHandle } from './ProcessScene';
+import { createProcessScene, ProcessSceneHandle, ScrubDebugState } from './ProcessScene';
+
+export interface ScrubFrameResult {
+  t: number;
+  meanRgb: [number, number, number];
+  lumStddev: number;
+  pctWithin25: number;
+  flat: boolean;
+  debug: ScrubDebugState;
+}
+
+declare global {
+  interface Window {
+    __printreveScrubTest?: {
+      done: boolean;
+      fixedT: number | null;
+      flaggedCount: number;
+      frames: ScrubFrameResult[];
+    };
+  }
+}
 
 interface ProcessStageProps {
   progressRef: React.MutableRefObject<number>;
@@ -71,6 +91,108 @@ export default function ProcessStage({ progressRef, isInViewRef, onWebGLError, o
 
     sceneHandle = createProcessScene(renderer, profile.particleCount);
     sceneHandle.compileAsync().catch(() => {});
+
+    const params = new URLSearchParams(window.location.search);
+    const isScrubTest = params.get('scrubtest') === '1';
+    const rawT = params.get('t');
+    const fixedT = rawT !== null && !Number.isNaN(Number(rawT)) ? Math.max(0, Math.min(1, Number(rawT))) : null;
+
+    if (isScrubTest || fixedT !== null) {
+      const sampleCanvas = document.createElement('canvas');
+      sampleCanvas.width = 64;
+      sampleCanvas.height = 36;
+      const sCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+
+      const analyzeFrame = (tVal: number): ScrubFrameResult => {
+        sceneHandle.update(tVal, 0, 0, 0);
+        const debug = sceneHandle.inspectFrame();
+        let meanR = 0;
+        let meanG = 0;
+        let meanB = 0;
+        let lumStddev = 0;
+        let pctWithin25 = 0;
+
+        if (sCtx) {
+          sCtx.clearRect(0, 0, 64, 36);
+          sCtx.drawImage(renderer.domElement, 0, 0, 64, 36);
+          const data = sCtx.getImageData(0, 0, 64, 36).data;
+          const n = data.length / 4;
+          const lums = new Float32Array(n);
+          for (let i = 0; i < n; i++) {
+            const r = data[i * 4];
+            const g = data[i * 4 + 1];
+            const b = data[i * 4 + 2];
+            meanR += r;
+            meanG += g;
+            meanB += b;
+            lums[i] = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          }
+          meanR /= n;
+          meanG /= n;
+          meanB /= n;
+
+          let meanLum = 0;
+          for (let i = 0; i < n; i++) meanLum += lums[i];
+          meanLum /= n;
+
+          let varLum = 0;
+          let within25 = 0;
+          for (let i = 0; i < n; i++) {
+            const dl = lums[i] - meanLum;
+            varLum += dl * dl;
+            const dr = Math.abs(data[i * 4] - meanR);
+            const dg = Math.abs(data[i * 4 + 1] - meanG);
+            const db = Math.abs(data[i * 4 + 2] - meanB);
+            if (dr <= 25 && dg <= 25 && db <= 25) within25 += 1;
+          }
+          lumStddev = Number(Math.sqrt(varLum / n).toFixed(2));
+          pctWithin25 = Number(((within25 / n) * 100).toFixed(1));
+        }
+
+        const flat = lumStddev < 6 || pctWithin25 > 70;
+        return {
+          t: Number(tVal.toFixed(2)),
+          meanRgb: [Math.round(meanR), Math.round(meanG), Math.round(meanB)],
+          lumStddev,
+          pctWithin25,
+          flat,
+          debug,
+        };
+      };
+
+      const runTimer = window.setTimeout(() => {
+        const frames: ScrubFrameResult[] = [];
+        if (fixedT !== null) {
+          frames.push(analyzeFrame(fixedT));
+        } else {
+          for (let step = 0; step <= 20; step++) {
+            frames.push(analyzeFrame(step * 0.05));
+          }
+        }
+        const flagged = frames.filter((f) => f.flat);
+        window.__printreveScrubTest = {
+          done: true,
+          fixedT,
+          flaggedCount: flagged.length,
+          frames,
+        };
+        if (flagged.length > 0) {
+          console.warn('[Printreve ScrubTest] Flagged flat frames:', flagged);
+        }
+      }, 450);
+
+      if (fixedT !== null) {
+        return () => {
+          window.clearTimeout(runTimer);
+          sceneHandle.dispose();
+          renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+          if (renderer.domElement.parentElement) renderer.domElement.parentElement.removeChild(renderer.domElement);
+          unregisterPerf();
+          renderer.dispose();
+          releaseSlot();
+        };
+      }
+    }
 
     const startTime = performance.now();
     let rafId = 0;

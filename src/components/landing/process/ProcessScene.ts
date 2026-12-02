@@ -5,10 +5,27 @@ import { clamp, lerp, range } from '@/lib/math';
 import { applyCameraRig, easeInOutCubic } from './cameraRig';
 import { createArtworkTextures } from './useArtworkTexture';
 
+export interface ScrubMeshHit {
+  name: string;
+  min: [number, number, number];
+  max: [number, number, number];
+}
+
+export interface ScrubDebugState {
+  cameraPos: [number, number, number];
+  clearColor: string;
+  clearAlpha: number;
+  sceneBg: string | null;
+  fog: string | null;
+  lights: Array<{ type: string; color: string; intensity: number }>;
+  cameraInsideMeshes: ScrubMeshHit[];
+}
+
 export interface ProcessSceneHandle {
   update: (p: number, timeSec: number, pointerX: number, pointerY: number) => void;
   resize: (width: number, height: number) => void;
   compileAsync: () => Promise<void>;
+  inspectFrame: () => ScrubDebugState;
   dispose: () => void;
 }
 
@@ -506,6 +523,52 @@ export function createProcessScene(
     }
   };
 
+  const inspectFrame = (): ScrubDebugState => {
+    const clearCol = new THREE.Color();
+    renderer.getClearColor(clearCol);
+    const clearAlpha = renderer.getClearAlpha();
+
+    const lights: ScrubDebugState['lights'] = [];
+    const cameraInsideMeshes: ScrubMeshHit[] = [];
+    const box = new THREE.Box3();
+
+    scene.updateMatrixWorld(true);
+    scene.traverse((obj) => {
+      if ((obj as THREE.Light).isLight) {
+        const l = obj as THREE.Light;
+        lights.push({
+          type: l.type,
+          color: `#${l.color.getHexString()}`,
+          intensity: Number(l.intensity.toFixed(2)),
+        });
+      }
+      if ((obj as THREE.Mesh).isMesh && obj.visible) {
+        box.setFromObject(obj);
+        if (!box.isEmpty() && box.containsPoint(camera.position)) {
+          cameraInsideMeshes.push({
+            name: obj.name || obj.type,
+            min: [Number(box.min.x.toFixed(2)), Number(box.min.y.toFixed(2)), Number(box.min.z.toFixed(2))],
+            max: [Number(box.max.x.toFixed(2)), Number(box.max.y.toFixed(2)), Number(box.max.z.toFixed(2))],
+          });
+        }
+      }
+    });
+
+    return {
+      cameraPos: [
+        Number(camera.position.x.toFixed(3)),
+        Number(camera.position.y.toFixed(3)),
+        Number(camera.position.z.toFixed(3)),
+      ],
+      clearColor: `#${clearCol.getHexString()}`,
+      clearAlpha,
+      sceneBg: scene.background ? String(scene.background) : null,
+      fog: scene.fog ? `${scene.fog.constructor.name}(${(scene.fog as THREE.Fog).color.getHexString()})` : null,
+      lights,
+      cameraInsideMeshes,
+    };
+  };
+
   const dispose = () => {
     disposed = true;
     artTextures.dispose();
@@ -514,5 +577,5 @@ export function createProcessScene(
     speckMat.dispose();
   };
 
-  return { update, resize, compileAsync, dispose };
+  return { update, resize, compileAsync, inspectFrame, dispose };
 }

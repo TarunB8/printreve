@@ -69,6 +69,14 @@ export function DtfProcess() {
 
   // Continuous near-viewport mount/evict + strict in-view pause for WebGL budget <= 2
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('scrubtest') === '1' || params.get('t') !== null) {
+      setNearViewport(true);
+      setUse3D(true);
+      isInViewRef.current = true;
+      return;
+    }
+
     const el = rootRef.current;
     if (!el) return;
 
