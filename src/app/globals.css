@@ -125,12 +125,37 @@
 
 :root[data-theme="dark"] .studio-theme .bg-white,
 :root[data-theme="dark"] .studio-theme [class~="bg-white/80"],
-:root[data-theme="dark"] .studio-theme [class~="bg-white/90"] {
+:root[data-theme="dark"] .studio-theme [class~="bg-white/90"],
+:root[data-theme="dark"] .studio-theme [class~="bg-white/95"] {
   background-color: #11141b;
 }
 
 :root[data-theme="dark"] .studio-theme [class~="bg-white/70"] {
   background-color: rgba(13, 15, 20, 0.78);
+}
+
+:root[data-theme="dark"] .studio-theme input:not([type="color"]):not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+:root[data-theme="dark"] .studio-theme select,
+:root[data-theme="dark"] .studio-theme textarea {
+  color: #e9edf5;
+  background-color: #191d26;
+  border-color: rgba(233, 237, 245, 0.16);
+}
+
+:root[data-theme="dark"] .studio-theme input::placeholder,
+:root[data-theme="dark"] .studio-theme textarea::placeholder {
+  color: #7d8699;
+}
+
+/* Ensure light-surface form controls outside .studio-theme (e.g. /login, /signup) always have dark readable text */
+:root[data-theme="dark"] input.bg-white,
+:root[data-theme="dark"] input[class*="bg-[#FAF9F5]"],
+:root[data-theme="dark"] input.bg-slate-50,
+:root[data-theme="dark"] select.bg-white,
+:root[data-theme="dark"] select[class*="bg-[#FAF9F5]"],
+:root[data-theme="dark"] textarea.bg-white,
+:root[data-theme="dark"] textarea[class*="bg-[#FAF9F5]"] {
+  color: #171717;
 }
 
 :root[data-theme="dark"] .studio-preview {

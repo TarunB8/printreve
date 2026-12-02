@@ -1146,16 +1146,46 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
                 />
               </div>
 
+              {/* Quick Placement & Logo Size Presets */}
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1.5">
+                  Region &amp; Logo Fit Presets
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {[
+                    { label: 'Small Left Chest', scale: 0.28, posX: -0.58, posY: 0.45 },
+                    { label: 'Small Right Chest', scale: 0.28, posX: 0.58, posY: 0.45 },
+                    { label: 'Center Chest', scale: 0.72, posX: 0, posY: 0.08 },
+                    { label: 'Full Print Area', scale: 1.5, posX: 0, posY: 0 },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() =>
+                        updateActiveArtwork({
+                          scale: preset.scale,
+                          posX: preset.posX,
+                          posY: preset.posY,
+                        })
+                      }
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-[#FAF9F5] hover:border-[#D97745] text-[10px] font-semibold text-slate-700 transition-colors cursor-pointer"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Scale Slider */}
               <div>
                 <div className="flex justify-between text-[11px] text-slate-600 mb-1">
-                  <span className="font-semibold">Size Scale</span>
+                  <span className="font-semibold">Size Scale (Corner Logo &harr; Full)</span>
                   <span className="font-mono">{Math.round(activeArtwork.scale * 100)}%</span>
                 </div>
                 <input
                   type="range"
-                  min="0.2"
-                  max="3.0"
+                  min="0.15"
+                  max="1.75"
                   step="0.05"
                   value={activeArtwork.scale}
                   onChange={(e) => updateActiveArtwork({ scale: parseFloat(e.target.value) })}
@@ -1251,17 +1281,40 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
                 </span>
               </div>
 
-              {/* Text Input */}
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">Text String</label>
-                <input
-                  type="text"
-                  value={activeText.text}
-                  onChange={(e) => updateActiveText({ text: e.target.value })}
-                  placeholder="Enter text..."
-                  className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-[#FAF9F5] text-xs font-bold text-slate-900 focus:outline-none focus:border-slate-400"
-                />
-              </div>
+              {/* Text Input with Print-Area Character Limit */}
+              {(() => {
+                const maxChars =
+                  garmentType === 'caps' ||
+                  activeText.zone.includes('sleeve') ||
+                  activeText.zone === 'left_chest' ||
+                  activeText.zone === 'right_chest'
+                    ? 16
+                    : garmentType === 'hoodies'
+                    ? 24
+                    : 28;
+                return (
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-[11px] font-semibold text-slate-700">Text String</label>
+                      <span
+                        className={`text-[10px] font-mono font-semibold ${
+                          activeText.text.length >= maxChars ? 'text-[#D97745]' : 'text-slate-400'
+                        }`}
+                      >
+                        {activeText.text.length} / {maxChars} max
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      maxLength={maxChars}
+                      value={activeText.text}
+                      onChange={(e) => updateActiveText({ text: e.target.value.slice(0, maxChars) })}
+                      placeholder="Enter text..."
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-[#FAF9F5] text-xs font-bold text-slate-900 focus:outline-none focus:border-slate-400"
+                    />
+                  </div>
+                );
+              })()}
 
               {/* Font Family */}
               <div>

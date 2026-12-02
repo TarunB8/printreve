@@ -317,7 +317,7 @@ const ThreeGarmentCanvas = forwardRef<ThreeGarmentCanvasRef, ThreeGarmentCanvasP
         placements.push({
           garmentType,
           side: zoneToSide(art.zone),
-          sizePct: Math.min(100, Math.max(20, Math.round((art.scale || 0.6) * 100))),
+          sizePct: Math.min(100, Math.max(12, Math.round((art.scale || 0.6) * 58))),
           posX: art.posX || 0,
           posY: art.posY || 0,
           artworkUrl: art.url,
@@ -328,7 +328,7 @@ const ThreeGarmentCanvas = forwardRef<ThreeGarmentCanvasRef, ThreeGarmentCanvasP
         placements.push({
           garmentType,
           side: zoneToSide(txt.zone),
-          sizePct: Math.min(100, Math.max(20, Math.round((txt.scale || 0.6) * 100))),
+          sizePct: Math.min(100, Math.max(14, Math.round((txt.scale || 0.6) * 58))),
           posX: txt.posX || 0,
           posY: txt.posY || 0,
           text: txt.text,

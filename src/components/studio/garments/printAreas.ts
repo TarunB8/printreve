@@ -23,18 +23,18 @@ export const PRINT_AREAS: Record<GarmentType, Partial<Record<PrintSide, PrintAre
   't-shirts': {
     front: {
       xFrac: 0,
-      yFrac: 0.1,
-      wFrac: 0.27,
-      hFrac: 0.34,
-      depth: 0.32,
+      yFrac: 0.04,
+      wFrac: 0.25,
+      hFrac: 0.30,
+      depth: 0.22,
       euler: [0, 0, 0],
     },
     back: {
       xFrac: 0,
-      yFrac: 0.11,
-      wFrac: 0.27,
-      hFrac: 0.34,
-      depth: 0.32,
+      yFrac: 0.05,
+      wFrac: 0.25,
+      hFrac: 0.30,
+      depth: 0.22,
       euler: [0, Math.PI, 0],
     },
   },
@@ -42,19 +42,19 @@ export const PRINT_AREAS: Record<GarmentType, Partial<Record<PrintSide, PrintAre
     // Strictly chest above kangaroo pocket & between sleeves
     front: {
       xFrac: 0,
-      yFrac: 0.08,
-      wFrac: 0.21,
-      hFrac: 0.21,
-      depth: 0.28,
+      yFrac: 0.06,
+      wFrac: 0.20,
+      hFrac: 0.20,
+      depth: 0.20,
       euler: [0, 0, 0],
     },
     // Upper back strictly below hood
     back: {
       xFrac: 0,
-      yFrac: 0.05,
-      wFrac: 0.23,
-      hFrac: 0.24,
-      depth: 0.28,
+      yFrac: 0.04,
+      wFrac: 0.22,
+      hFrac: 0.22,
+      depth: 0.22,
       euler: [0, Math.PI, 0],
     },
   },
@@ -62,10 +62,10 @@ export const PRINT_AREAS: Record<GarmentType, Partial<Record<PrintSide, PrintAre
     // Front crown panel only
     front: {
       xFrac: 0,
-      yFrac: 0.09,
-      wFrac: 0.36,
-      hFrac: 0.26,
-      depth: 0.38,
+      yFrac: 0.08,
+      wFrac: 0.32,
+      hFrac: 0.22,
+      depth: 0.26,
       euler: [-0.24, 0, 0],
     },
   },
@@ -271,7 +271,7 @@ export async function applyProjectedDecals(
     const areaCx = boxCenter.x + boxSize.x * validArea.xFrac;
     const areaCy = boxCenter.y + boxSize.y * validArea.yFrac;
 
-    const frac = Math.min(1, Math.max(0.2, input.sizePct / 100));
+    const frac = Math.min(1, Math.max(0.1, input.sizePct / 100));
     const decalW = areaW * frac;
     const decalH = areaH * frac;
 

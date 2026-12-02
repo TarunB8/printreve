@@ -122,7 +122,7 @@ function LoginForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-slate-400 bg-[#FAF9F5]"
+              className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-slate-200 text-xs text-[#171717] placeholder:text-slate-400 focus:outline-none focus:border-slate-400 bg-[#FAF9F5]"
             />
           </div>
         </div>
@@ -145,7 +145,7 @@ function LoginForm() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full h-11 pl-10 pr-10 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-slate-400 bg-[#FAF9F5]"
+              className="w-full h-11 pl-10 pr-10 rounded-xl border border-slate-200 text-xs text-[#171717] placeholder:text-slate-400 focus:outline-none focus:border-slate-400 bg-[#FAF9F5]"
             />
             <button
               type="button"
