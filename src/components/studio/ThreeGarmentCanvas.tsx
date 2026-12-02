@@ -94,7 +94,7 @@ const ThreeGarmentCanvas = forwardRef<ThreeGarmentCanvasRef, ThreeGarmentCanvasP
       const vFov = THREE.MathUtils.degToRad(cam.fov);
       const aspect = Math.max(0.45, cam.aspect);
       const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
-      const pad = 1.22;
+      const pad = garmentType === 'caps' ? 1.45 : 1.36;
       const distV = (size.y * pad) / (2 * Math.tan(vFov / 2));
       const distH = (size.x * pad) / (2 * Math.tan(hFov / 2));
       const dist = Math.max(distV, distH) + size.z * 0.55;
@@ -175,27 +175,66 @@ const ThreeGarmentCanvas = forwardRef<ThreeGarmentCanvasRef, ThreeGarmentCanvasP
       dynamicTexture.colorSpace = THREE.SRGBColorSpace;
       dynamicTextureRef.current = dynamicTexture;
 
-      // Animation Loop
-      let animId: number;
+      // Keep full-quality rendering while the studio is visible, and release
+      // the frame loop when the editor is off-screen or the tab is backgrounded.
+      let animId = 0;
+      let active = true;
+      let isInView = true;
+      const canRender = () => active && isInView && !document.hidden;
       const animate = () => {
-        animId = requestAnimationFrame(animate);
+        animId = 0;
+        if (!canRender()) return;
         renderer.render(scene, camera);
+        animId = requestAnimationFrame(animate);
       };
-      animate();
+      const scheduleRender = () => {
+        if (canRender() && !animId) animId = requestAnimationFrame(animate);
+      };
+      const stopRender = () => {
+        if (animId) cancelAnimationFrame(animId);
+        animId = 0;
+      };
+
+      const visibilityObserver = new IntersectionObserver(
+        (entries) => {
+          isInView = entries.some((entry) => entry.isIntersecting);
+          if (isInView) scheduleRender();
+          else stopRender();
+        },
+        { rootMargin: '160px' }
+      );
+      if (containerRef.current) visibilityObserver.observe(containerRef.current);
+
+      const handleDocumentVisibility = () => {
+        if (document.hidden) stopRender();
+        else scheduleRender();
+      };
+      document.addEventListener('visibilitychange', handleDocumentVisibility);
+      scheduleRender();
 
       // Window / Container Resize Handler
       const handleResize = () => {
         if (!mountRef.current || !rendererRef.current || !cameraRef.current) return;
         const w = mountRef.current.clientWidth;
         const h = mountRef.current.clientHeight;
+        if (w <= 0 || h <= 0) return;
         cameraRef.current.aspect = w / h;
         cameraRef.current.updateProjectionMatrix();
         rendererRef.current.setSize(w, h);
+        if (garmentGroupRef.current) {
+          fitWholeGarment(garmentGroupRef.current, cameraRef.current);
+        }
       };
+      const resizeObserver = new ResizeObserver(handleResize);
+      resizeObserver.observe(mountRef.current);
       window.addEventListener('resize', handleResize);
 
       return () => {
-        cancelAnimationFrame(animId);
+        active = false;
+        stopRender();
+        visibilityObserver.disconnect();
+        resizeObserver.disconnect();
+        document.removeEventListener('visibilitychange', handleDocumentVisibility);
         window.removeEventListener('resize', handleResize);
         if (renderer.domElement.parentElement) {
           renderer.domElement.parentElement.removeChild(renderer.domElement);
@@ -300,7 +339,6 @@ const ThreeGarmentCanvas = forwardRef<ThreeGarmentCanvasRef, ThreeGarmentCanvasP
         });
       }
 
-      flashGuide();
       let cancelled = false;
       applyProjectedDecals(
         model.group,
@@ -308,7 +346,7 @@ const ThreeGarmentCanvas = forwardRef<ThreeGarmentCanvasRef, ThreeGarmentCanvasP
           ? placements
           : [{ garmentType, side: zoneToSide(activeZone), sizePct: 60, posX: 0, posY: 0 }],
         renderer,
-        showGuide ? zoneToSide(activeZone) : null
+        null
       ).then((disposeDecals) => {
         if (cancelled) {
           disposeDecals();
@@ -321,7 +359,7 @@ const ThreeGarmentCanvas = forwardRef<ThreeGarmentCanvasRef, ThreeGarmentCanvasP
       return () => {
         cancelled = true;
       };
-    }, [garmentType, colorHex, artworks, textItems, activeZone, isLoadingModel, showGuide]);
+    }, [garmentType, colorHex, artworks, textItems, activeZone, isLoadingModel]);
 
     // 4. Automatic Camera Angle Alignment when active print zone changes
     useEffect(() => {

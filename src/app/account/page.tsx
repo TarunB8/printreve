@@ -639,8 +639,26 @@ export default function CustomerAccountPage() {
   };
 
   return (
-    <div className="w-full bg-[#F7F5F0] min-h-screen py-10 sm:py-16 font-sans">
+    <div className="studio-theme w-full bg-[var(--page-bg)] text-[var(--ink-primary)] min-h-screen py-10 sm:py-16 font-sans transition-colors">
       <div className="max-w-[1240px] mx-auto px-6">
+        {/* Buffering Banner while account details load */}
+        {loadingData && (
+          <div className="mb-6 p-4 rounded-2xl bg-white/95 border border-[rgba(23,23,23,0.08)] shadow-sm flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#171717] flex items-center justify-center shrink-0">
+                <Loader2 className="w-4 h-4 text-[#D97745] animate-spin" />
+              </div>
+              <div>
+                <div className="text-xs font-bold text-slate-900">Loading your PrintReve account details...</div>
+                <div className="text-[11px] text-slate-500">Syncing orders, wallet balance, saved addresses, and 3D designs</div>
+              </div>
+            </div>
+            <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-[#D97745] border border-amber-200/70 text-[10px] font-bold uppercase tracking-wider">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#D97745] animate-ping" />
+              Buffering
+            </span>
+          </div>
+        )}
         {/* Alerts */}
         {alertSuccess && (
           <div className="mb-6 p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-xs text-emerald-800 flex items-center justify-between shadow-sm">

@@ -64,7 +64,8 @@ export default function CartPage() {
     async function fetchWallet() {
       setLoadingWallet(true);
       try {
-        const res = await fetch(`/api/customer/wallet?userId=${user?.id}`);
+        const authHeaders = await getAuthHeaders();
+        const res = await fetch(`/api/customer/wallet?userId=${user?.id}`, { headers: authHeaders });
         const data = await res.json();
         if (data.success && data.wallet) {
           setWalletBalance(Number(data.wallet.balance) || 0);

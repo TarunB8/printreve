@@ -62,11 +62,15 @@ export async function GET(request: Request) {
     }
 
     // Fallback: Read from profiles table metadata if tables not migrated yet
-    const { data: profile } = await supabase
+    const { data: profile, error: profErr } = await db
       .from('profiles')
       .select('shipping_address')
       .eq('id', userId)
-      .single();
+      .maybeSingle();
+
+    if (profErr) {
+      return NextResponse.json({ success: false, error: profErr.message }, { status: 500 });
+    }
 
     // Check virtual wallet stored in profile fallback
     const virtualWallet = (profile?.shipping_address as any)?._wallet || {
@@ -113,11 +117,13 @@ export async function POST(request: Request) {
     }
 
     const numAmount = Number(amount);
+    let db = supabase;
 
     // If administrative credit or debit, require verified administrator authorization
     if (transactionType === 'ADMIN_CREDIT' || transactionType === 'ADMIN_DEBIT') {
       const adminAuth = await requireAdmin(request);
       if (!adminAuth.authorized) return adminAuth.response!;
+      if (adminAuth.supabase) db = adminAuth.supabase;
 
       recordAuditLog({
         actor_id: adminAuth.user?.id,
@@ -131,6 +137,7 @@ export async function POST(request: Request) {
       // Customer operation (e.g. ADD_MONEY): verify caller owns userId
       const custAuth = await requireCustomerOrAdmin(request, userId);
       if (!custAuth.authorized) return custAuth.response!;
+      if (custAuth.supabase) db = custAuth.supabase;
     }
 
     // If transaction is ADD_MONEY via Razorpay, verify signature server-side
@@ -164,11 +171,15 @@ export async function POST(request: Request) {
     }
 
     // Resilient Fallback: Read and atomically update profiles._wallet
-    const { data: profile } = await supabase
+    const { data: profile, error: profErr } = await db
       .from('profiles')
       .select('shipping_address')
       .eq('id', userId)
-      .single();
+      .maybeSingle();
+
+    if (profErr) {
+      return NextResponse.json({ success: false, error: profErr.message }, { status: 500 });
+    }
 
     const currentAddr = (profile?.shipping_address as any) || {};
     const wallet = currentAddr._wallet || {
@@ -219,7 +230,7 @@ export async function POST(request: Request) {
       transactions: updatedTransactions
     };
 
-    await supabase
+    const { error: updErr } = await db
       .from('profiles')
       .update({
         shipping_address: {
@@ -228,6 +239,10 @@ export async function POST(request: Request) {
         }
       })
       .eq('id', userId);
+
+    if (updErr) {
+      return NextResponse.json({ success: false, error: updErr.message }, { status: 500 });
+    }
 
     return NextResponse.json({
       success: true,

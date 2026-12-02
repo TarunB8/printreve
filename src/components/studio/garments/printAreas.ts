@@ -236,7 +236,7 @@ export async function applyProjectedDecals(
       const areaH = boxSize.y * area.hFrac;
       const cx = boxCenter.x + boxSize.x * area.xFrac;
       const cy = boxCenter.y + boxSize.y * area.yFrac;
-      const zGuide = guideSide === 'back' ? box.min.z - 0.015 : box.max.z + 0.015;
+      const zGuide = guideSide === 'back' ? boxCenter.z - boxSize.z * 0.28 : boxCenter.z + boxSize.z * 0.28;
       const rectGeo = new THREE.BufferGeometry().setFromPoints([
         new THREE.Vector3(cx - areaW / 2, cy - areaH / 2, zGuide),
         new THREE.Vector3(cx + areaW / 2, cy - areaH / 2, zGuide),
@@ -250,7 +250,7 @@ export async function applyProjectedDecals(
         gapSize: 0.018,
         transparent: true,
         opacity: 0.85,
-        depthTest: false,
+        depthTest: true,
       });
       const guideLine = new THREE.Line(rectGeo, lineMat);
       guideLine.computeLineDistances();
@@ -295,20 +295,19 @@ export async function applyProjectedDecals(
     const hit = hits[0];
     const targetMesh = hit.object as THREE.Mesh;
     const hitLocal = hit.point.clone().applyMatrix4(worldToLocal);
-    // Project DecalGeometry in wrapper-aligned mesh space
-    const meshInv = new THREE.Matrix4().copy(targetMesh.matrixWorld).invert();
-    const posInMesh = hit.point.clone().applyMatrix4(meshInv);
 
-    const meshScale = new THREE.Vector3();
-    targetMesh.matrixWorld.decompose(new THREE.Vector3(), new THREE.Quaternion(), meshScale);
-    const decalSize = new THREE.Vector3(
-      decalW / Math.max(0.001, Math.abs(meshScale.x)),
-      decalH / Math.max(0.001, Math.abs(meshScale.y)),
-      validArea.depth / Math.max(0.001, Math.abs(meshScale.z))
-    );
+    // Bake targetMesh's wrapper-relative matrix into an identity-aligned proxy geometry
+    // so GLB internal rotations (-90 deg FBX/Sketchfab) and scales never skew or rotate decals.
+    const wrapperRelMat = new THREE.Matrix4().multiplyMatrices(worldToLocal, targetMesh.matrixWorld);
+    const alignedGeo = targetMesh.geometry.clone();
+    alignedGeo.applyMatrix4(wrapperRelMat);
+    const alignedMesh = new THREE.Mesh(alignedGeo);
 
     const orient = new THREE.Euler(...validArea.euler);
-    const decalGeo = new DecalGeometry(targetMesh, posInMesh, orient, decalSize);
+    const decalSize = new THREE.Vector3(decalW, decalH, validArea.depth);
+    const decalGeo = new DecalGeometry(alignedMesh, hitLocal, orient, decalSize);
+    alignedGeo.dispose();
+
     const decalMat = new THREE.MeshStandardMaterial({
       map: tex,
       transparent: true,
@@ -321,15 +320,6 @@ export async function applyProjectedDecals(
     });
 
     const decalMesh = new THREE.Mesh(decalGeo, decalMat);
-    // Attach inside targetMesh's parent transform so it moves identically with mesh
-    decalMesh.applyMatrix4(targetMesh.matrixWorld);
-    decalMesh.applyMatrix4(worldToLocal);
-    // Small anti-clip offset along outward normal
-    decalMesh.position.addScaledVector(
-      new THREE.Vector3(0, 0, input.side === 'back' ? -0.001 : 0.001),
-      1
-    );
-    void hitLocal;
     decalContainer.add(decalMesh);
   }
 
