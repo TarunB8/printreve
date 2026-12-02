@@ -104,6 +104,9 @@ export default function CustomerAccountPage() {
   const [addAmount, setAddAmount] = useState<number>(500);
   const [processingPayment, setProcessingPayment] = useState(false);
 
+  // Payment Receipt Modal State
+  const [selectedReceipt, setSelectedReceipt] = useState<any | null>(null);
+
   // Password / Security State
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -164,16 +167,18 @@ export default function CustomerAccountPage() {
 
       // 1. Fetch Orders (direct RLS query + /api/orders fallback & deduplication)
       const collectedOrders: any[] = [];
-      const { data: userOrders, error: ordersErr } = await supabase
-        .from('orders')
-        .select('*')
-        .or(`customer_email.eq.${userEmail},customer_id.eq.${user.id}`)
-        .order('created_at', { ascending: false });
+      if (userEmail) {
+        const { data: userOrders, error: ordersErr } = await supabase
+          .from('orders')
+          .select('*')
+          .ilike('customer_email', userEmail)
+          .order('created_at', { ascending: false });
 
-      if (ordersErr) {
-        console.warn('Orders fetch note:', ordersErr.message);
-      } else if (userOrders) {
-        collectedOrders.push(...userOrders);
+        if (ordersErr) {
+          console.warn('Orders fetch note:', ordersErr.message);
+        } else if (userOrders) {
+          collectedOrders.push(...userOrders);
+        }
       }
 
       if (userEmail) {
@@ -295,7 +300,7 @@ export default function CustomerAccountPage() {
         });
       });
 
-      if (txs.length === 0 && (ord.payment_status === 'fully_paid' || ord.payment_status === 'advance_paid')) {
+      if (txs.length === 0 && (ord.payment_status === 'fully_paid' || ord.payment_status === 'advance_paid' || ord.payment_status === 'paid')) {
         const estPaid = Number(meta.amount_paid) || (ord.payment_status === 'advance_paid' ? Math.round(Number(ord.total_amount) * 0.3) : Number(ord.total_amount));
         list.push({
           id: `legacy-${ord.id}`,
@@ -412,6 +417,12 @@ export default function CustomerAccountPage() {
       });
       const data = await res.json();
       if (!data.success) throw new Error(data.error);
+
+      if (Array.isArray(data.addresses)) {
+        setAddresses(data.addresses);
+      } else if (data.address) {
+        setAddresses((prev) => [data.address, ...prev.filter((a) => a.id !== data.address.id)]);
+      }
 
       setAlertSuccess('Delivery address saved successfully.');
       setIsAddressModalOpen(false);
@@ -1515,13 +1526,23 @@ export default function CustomerAccountPage() {
                               )}
                             </div>
 
-                            <Link
-                              href={`/account/orders/${p.order_id}`}
-                              className="h-9 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0"
-                            >
-                              <Receipt className="w-3.5 h-3.5 text-[#D97745]" />
-                              <span>View Receipt</span>
-                            </Link>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedReceipt(p)}
+                                className="h-9 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                              >
+                                <Receipt className="w-3.5 h-3.5 text-[#D97745]" />
+                                <span>View Receipt</span>
+                              </button>
+                              <Link
+                                href={`/account/orders/${p.order_id}`}
+                                className="h-9 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1 transition-colors"
+                              >
+                                <span>Order</span>
+                                <ChevronRight className="w-3.5 h-3.5" />
+                              </Link>
+                            </div>
                           </div>
                         </div>
                       );
@@ -1961,6 +1982,92 @@ export default function CustomerAccountPage() {
                   )}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* MODAL: OFFICIAL DIGITAL PRINTABLE RECEIPT                           */}
+      {/* =================================================================== */}
+      {selectedReceipt && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 text-xs space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div>
+                <span className="font-heading font-bold text-sm tracking-tight text-slate-900 block">PRINTREVE APPARELS</span>
+                <span className="text-[10px] text-slate-400 font-mono">GSTIN: 29AAACP9988K1Z5</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedReceipt(null)}
+                className="w-7 h-7 rounded-full border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3 font-sans">
+              <div className="flex items-center justify-between border-b border-slate-200/60 pb-2">
+                <span className="text-slate-500">Official Receipt No:</span>
+                <strong className="font-mono text-slate-900">{selectedReceipt.receipt_number || 'PR-RCP-OFFICIAL'}</strong>
+              </div>
+
+              <div className="flex items-center justify-between text-slate-600">
+                <span>Order Reference:</span>
+                <span className="font-mono font-bold text-slate-800">#{selectedReceipt.order_number}</span>
+              </div>
+
+              <div className="flex items-center justify-between text-slate-600">
+                <span>Payment Date:</span>
+                <span>{new Date(selectedReceipt.paid_at || Date.now()).toLocaleString('en-IN')}</span>
+              </div>
+
+              <div className="flex items-center justify-between text-slate-600 capitalize">
+                <span>Payment Mode:</span>
+                <span className="font-semibold text-slate-900">{selectedReceipt.payment_method?.replace(/_/g, ' ')}</span>
+              </div>
+
+              <div className="flex items-center justify-between text-slate-600 capitalize">
+                <span>Stage:</span>
+                <span className="font-semibold text-slate-900">
+                  {selectedReceipt.payment_stage === 'advance' ? '30% Advance Deposit' : 'Full Settlement'}
+                </span>
+              </div>
+
+              {selectedReceipt.reference && (
+                <div className="flex items-center justify-between text-slate-600">
+                  <span>Transaction Ref:</span>
+                  <span className="font-mono text-[11px] text-slate-800">{selectedReceipt.reference}</span>
+                </div>
+              )}
+
+              <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between text-sm">
+                <span className="font-bold text-slate-900">Total Amount Paid:</span>
+                <strong className="font-mono font-bold text-emerald-700 text-base">{formatINR(selectedReceipt.amount)}</strong>
+              </div>
+
+              <div className="text-[10px] text-slate-400 italic text-center pt-2">
+                All taxes (5% Apparel GST) included. Verified digital certificate.
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setSelectedReceipt(null)}
+                className="h-9 px-4 rounded-xl border border-slate-200 text-slate-600 font-semibold"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="h-9 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold flex items-center gap-1.5"
+              >
+                <Receipt className="w-3.5 h-3.5" />
+                <span>Print Receipt</span>
+              </button>
             </div>
           </div>
         </div>

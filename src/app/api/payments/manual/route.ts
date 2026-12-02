@@ -4,6 +4,8 @@ import { dispatchWhatsAppNotification } from '@/lib/whatsapp';
 import { requireAdmin, getAuthenticatedUser } from '@/lib/auth-server';
 import { recordAuditLog } from '@/lib/audit-logger';
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -12,7 +14,8 @@ export async function GET(request: Request) {
 
     let query = supabase.from('orders').select('*');
     if (orderId) {
-      query = query.or(`id.eq.${orderId},order_number.eq.${orderId}`);
+      const cleanId = decodeURIComponent(orderId).trim().replace(/^#/, '');
+      query = UUID_RE.test(cleanId) ? query.eq('id', cleanId) : query.ilike('order_number', cleanId);
     }
 
     const { data: orders, error } = await query;
@@ -66,11 +69,10 @@ export async function POST(request: Request) {
       );
     }
 
-    const { data: order, error: ordErr } = await supabase
-      .from('orders')
-      .select('*')
-      .or(`id.eq.${orderId},order_number.eq.${orderId}`)
-      .single();
+    const cleanId = decodeURIComponent(String(orderId)).trim().replace(/^#/, '');
+    let ordQuery = supabase.from('orders').select('*');
+    ordQuery = UUID_RE.test(cleanId) ? ordQuery.eq('id', cleanId) : ordQuery.ilike('order_number', cleanId);
+    const { data: order, error: ordErr } = await ordQuery.maybeSingle();
 
     if (ordErr || !order) {
       return NextResponse.json({ success: false, error: 'Order not found' }, { status: 404 });
@@ -147,11 +149,10 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ success: false, error: 'Order ID, submission ID, and action are required' }, { status: 400 });
     }
 
-    const { data: order, error: ordErr } = await supabase
-      .from('orders')
-      .select('*')
-      .or(`id.eq.${orderId},order_number.eq.${orderId}`)
-      .single();
+    const cleanId = decodeURIComponent(String(orderId)).trim().replace(/^#/, '');
+    let ordQuery = supabase.from('orders').select('*');
+    ordQuery = UUID_RE.test(cleanId) ? ordQuery.eq('id', cleanId) : ordQuery.ilike('order_number', cleanId);
+    const { data: order, error: ordErr } = await ordQuery.maybeSingle();
 
     if (ordErr || !order) {
       return NextResponse.json({ success: false, error: 'Order not found' }, { status: 404 });

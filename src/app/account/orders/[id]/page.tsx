@@ -113,9 +113,10 @@ export default function CustomerOrderDetailPage() {
     setProcessingPayment(true);
     setPaymentError(null);
     try {
+      const authHeaders = await getAuthHeaders();
       const res = await fetch('/api/payments/checkout', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({
           orderId: order.id,
           userId: user?.id,
@@ -132,10 +133,22 @@ export default function CustomerOrderDetailPage() {
       setPaymentNotice(`Payment of ${formatINR(data.amountPaid)} confirmed from PrintReve Wallet! Receipt #${data.receiptNumber}`);
       setIsPaymentModalOpen(false);
 
-      const refreshRes = await fetch(`/api/orders/${order.id}?email=${encodeURIComponent(user?.email || order.customer_email)}`);
+      const refreshRes = await fetch(`/api/orders/${order.id}?email=${encodeURIComponent(user?.email || order.customer_email)}`, {
+        headers: authHeaders,
+      });
       const refData = await refreshRes.json();
       if (refData.success && refData.order) {
         setOrder(refData.order);
+        const txs = refData.order?.shipping_address?._order_meta?.payment_transactions || [];
+        const latestTx = txs[txs.length - 1] || {
+          receipt_number: data.receiptNumber,
+          amount: data.amountPaid,
+          payment_method: 'wallet',
+          payment_stage: paymentStage,
+          paid_at: new Date().toISOString(),
+        };
+        setSelectedReceipt(latestTx);
+        setIsReceiptModalOpen(true);
       }
     } catch (err: any) {
       setPaymentError(err.message || 'Wallet payment failed.');
@@ -148,9 +161,10 @@ export default function CustomerOrderDetailPage() {
     setProcessingPayment(true);
     setPaymentError(null);
     try {
+      const authHeaders = await getAuthHeaders();
       const res = await fetch('/api/payments/checkout', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({
           orderId: order.id,
           userId: user?.id,
@@ -166,7 +180,7 @@ export default function CustomerOrderDetailPage() {
 
       const verifyRes = await fetch('/api/payments/verify', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({
           order_id: order.id,
           razorpay_order_id: data.razorpayOrderId || `rzp_ord_${Date.now()}`,
@@ -182,10 +196,22 @@ export default function CustomerOrderDetailPage() {
       setPaymentNotice(`Payment of ${formatINR(verifyData.amountPaid)} confirmed! Receipt #${verifyData.receiptNumber}`);
       setIsPaymentModalOpen(false);
 
-      const refreshRes = await fetch(`/api/orders/${order.id}?email=${encodeURIComponent(user?.email || order.customer_email)}`);
+      const refreshRes = await fetch(`/api/orders/${order.id}?email=${encodeURIComponent(user?.email || order.customer_email)}`, {
+        headers: authHeaders,
+      });
       const refData = await refreshRes.json();
       if (refData.success && refData.order) {
         setOrder(refData.order);
+        const txs = refData.order?.shipping_address?._order_meta?.payment_transactions || [];
+        const latestTx = txs[txs.length - 1] || {
+          receipt_number: verifyData.receiptNumber,
+          amount: verifyData.amountPaid,
+          payment_method: useWalletSplit && walletAmountToApply > 0 ? 'split_wallet_online' : 'online_razorpay',
+          payment_stage: paymentStage,
+          paid_at: new Date().toISOString(),
+        };
+        setSelectedReceipt(latestTx);
+        setIsReceiptModalOpen(true);
       }
     } catch (err: any) {
       setPaymentError(err.message || 'Payment processing failed.');
@@ -260,8 +286,9 @@ export default function CustomerOrderDetailPage() {
       setLoading(true);
       setError(null);
       try {
+        const authHeaders = await getAuthHeaders();
         const emailParam = user?.email ? `?email=${encodeURIComponent(user.email)}` : '';
-        const res = await fetch(`/api/orders/${orderId}${emailParam}`);
+        const res = await fetch(`/api/orders/${orderId}${emailParam}`, { headers: authHeaders });
         const data = await res.json();
 
         if (!data.success || !data.order) {
@@ -816,55 +843,86 @@ export default function CustomerOrderDetailPage() {
           </div>
 
           {/* Verified Transaction Receipts List */}
-          <div className="space-y-3">
-            <h4 className="font-bold text-slate-900 text-xs uppercase tracking-wider text-slate-500">
-              Verified Payment Receipts ({(order.shipping_address?._order_meta?.payment_transactions || []).length})
-            </h4>
+          {(() => {
+            const rawTxs: any[] = order.shipping_address?._order_meta?.payment_transactions || [];
+            const isPaidStatus =
+              order.payment_status === 'fully_paid' ||
+              order.payment_status === 'advance_paid' ||
+              order.payment_status === 'paid';
+            const displayTxs =
+              rawTxs.length > 0
+                ? rawTxs
+                : isPaidStatus
+                ? [
+                    {
+                      receipt_number:
+                        order.shipping_address?._order_meta?.receipt_number ||
+                        `PR-RCP-${String(order.order_number || '100001').replace(/[^0-9]/g, '').slice(-6) || '100001'}`,
+                      payment_method: order.shipping_address?._order_meta?.payment_method || 'online_razorpay',
+                      amount:
+                        Number(order.shipping_address?._order_meta?.amount_paid) ||
+                        (order.payment_status === 'advance_paid'
+                          ? Math.round(Number(order.total_amount) * 0.3)
+                          : Number(order.total_amount)),
+                      paid_at: order.created_at,
+                      transaction_reference: order.shipping_address?._order_meta?.payment_reference || 'VERIFIED-ORDER-PAYMENT',
+                    },
+                  ]
+                : [];
 
-            {(order.shipping_address?._order_meta?.payment_transactions || []).length === 0 ? (
-              <div className="p-5 text-center text-slate-400 text-xs bg-slate-50 rounded-2xl border border-slate-200/60">
-                No payment transactions recorded yet. Click &ldquo;Pay Advance Deposit&rdquo; above to initiate settlement.
-              </div>
-            ) : (
-              <div className="border border-slate-200 rounded-2xl overflow-hidden divide-y divide-slate-100 text-xs">
-                {order.shipping_address._order_meta.payment_transactions.map((tx: any, idx: number) => (
-                  <div key={idx} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-                        <Check className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <strong className="font-mono text-slate-900">{tx.receipt_number || `PR-RCP-${idx + 1}`}</strong>
-                          <span className="text-[10px] px-2 py-0.5 rounded font-bold bg-slate-100 text-slate-700 capitalize">
-                            {tx.payment_method?.replace(/_/g, ' ')}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
-                          Paid on {new Date(tx.paid_at || tx.payment_date || Date.now()).toLocaleString()}
-                          {tx.transaction_reference && <span> &bull; Ref: <code className="font-mono text-slate-700">{tx.transaction_reference}</code></span>}
-                        </div>
-                      </div>
-                    </div>
+            return (
+              <div className="space-y-3">
+                <h4 className="font-bold text-slate-900 text-xs uppercase tracking-wider text-slate-500">
+                  Verified Payment Receipts ({displayTxs.length})
+                </h4>
 
-                    <div className="flex items-center gap-3 shrink-0">
-                      <strong className="font-mono text-slate-900 text-sm">{formatINR(tx.amount)}</strong>
-                      <button
-                        onClick={() => {
-                          setSelectedReceipt(tx);
-                          setIsReceiptModalOpen(true);
-                        }}
-                        className="h-8 px-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs"
-                      >
-                        <Printer className="w-3.5 h-3.5" />
-                        <span>View Receipt</span>
-                      </button>
-                    </div>
+                {displayTxs.length === 0 ? (
+                  <div className="p-5 text-center text-slate-400 text-xs bg-slate-50 rounded-2xl border border-slate-200/60">
+                    No payment transactions recorded yet. Click &ldquo;Pay Advance Deposit&rdquo; above to initiate settlement.
                   </div>
-                ))}
+                ) : (
+                  <div className="border border-slate-200 rounded-2xl overflow-hidden divide-y divide-slate-100 text-xs">
+                    {displayTxs.map((tx: any, idx: number) => (
+                      <div key={idx} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white">
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                            <Check className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <strong className="font-mono text-slate-900">{tx.receipt_number || `PR-RCP-${idx + 1}`}</strong>
+                              <span className="text-[10px] px-2 py-0.5 rounded font-bold bg-slate-100 text-slate-700 capitalize">
+                                {tx.payment_method?.replace(/_/g, ' ')}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              Paid on {new Date(tx.paid_at || tx.payment_date || Date.now()).toLocaleString()}
+                              {tx.transaction_reference && <span> &bull; Ref: <code className="font-mono text-slate-700">{tx.transaction_reference}</code></span>}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-3 shrink-0">
+                          <strong className="font-mono text-slate-900 text-sm">{formatINR(tx.amount)}</strong>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedReceipt(tx);
+                              setIsReceiptModalOpen(true);
+                            }}
+                            className="h-8 px-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>View Receipt</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            );
+          })()}
 
           {/* Pending Manual Submissions Notice */}
           {(order.shipping_address?._order_meta?.manual_payment_submissions || []).filter((s: any) => s.status === 'pending_verification').length > 0 && (

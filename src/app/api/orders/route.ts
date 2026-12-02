@@ -35,10 +35,10 @@ export async function GET(request: Request) {
     let query = supabase.from('orders').select('*').order('created_at', { ascending: false });
 
     if (email) {
-      query = query.eq('customer_email', email.toLowerCase().trim());
+      query = query.ilike('customer_email', email.trim());
     }
     if (orderNumber) {
-      query = query.eq('order_number', orderNumber.trim());
+      query = query.ilike('order_number', orderNumber.trim().replace(/^#/, ''));
     }
     if (status && status !== 'all') {
       query = query.eq('order_status', status);

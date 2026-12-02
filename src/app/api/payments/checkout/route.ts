@@ -3,6 +3,8 @@ import { supabase } from '@/lib/supabase';
 import { dispatchWhatsAppNotification } from '@/lib/whatsapp';
 import { requireCustomerOrAdmin } from '@/lib/auth-server';
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();
@@ -21,11 +23,14 @@ export async function POST(request: Request) {
     }
 
     // 1. Fetch order from database to calculate trusted payable amount
-    const { data: order, error: orderErr } = await supabase
-      .from('orders')
-      .select('*')
-      .or(`id.eq.${orderId},order_number.eq.${orderId}`)
-      .single();
+    const cleanOrderId = decodeURIComponent(String(orderId)).trim().replace(/^#/, '');
+    let orderQuery = supabase.from('orders').select('*');
+    if (UUID_RE.test(cleanOrderId)) {
+      orderQuery = orderQuery.eq('id', cleanOrderId);
+    } else {
+      orderQuery = orderQuery.ilike('order_number', cleanOrderId);
+    }
+    const { data: order, error: orderErr } = await orderQuery.maybeSingle();
 
     if (orderErr || !order) {
       return NextResponse.json({ success: false, error: 'Order not found' }, { status: 404 });
@@ -48,9 +53,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'This order has already been fully paid.' }, { status: 400 });
     }
 
+    let db = supabase;
     if (useWallet && userId) {
       const auth = await requireCustomerOrAdmin(request, userId);
       if (!auth.authorized) return auth.response!;
+      if (auth.supabase) db = auth.supabase;
     }
 
     // 2. Fetch customer's live wallet balance
@@ -58,11 +65,11 @@ export async function POST(request: Request) {
     let customerProfile: any = null;
 
     if (userId) {
-      const { data: profile } = await supabase
+      const { data: profile } = await db
         .from('profiles')
         .select('*')
         .eq('id', userId)
-        .single();
+        .maybeSingle();
 
       customerProfile = profile;
       if (profile) {

@@ -3,6 +3,8 @@ import crypto from 'crypto';
 import { supabase } from '@/lib/supabase';
 import { dispatchWhatsAppNotification } from '@/lib/whatsapp';
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();
@@ -37,11 +39,14 @@ export async function POST(request: Request) {
     }
 
     // 2. Fetch order to verify state and calculate payments
-    const { data: order, error: ordErr } = await supabase
-      .from('orders')
-      .select('*')
-      .or(`id.eq.${order_id},order_number.eq.${order_id}`)
-      .single();
+    const cleanOrderId = decodeURIComponent(String(order_id)).trim().replace(/^#/, '');
+    let ordQuery = supabase.from('orders').select('*');
+    if (UUID_RE.test(cleanOrderId)) {
+      ordQuery = ordQuery.eq('id', cleanOrderId);
+    } else {
+      ordQuery = ordQuery.ilike('order_number', cleanOrderId);
+    }
+    const { data: order, error: ordErr } = await ordQuery.maybeSingle();
 
     if (ordErr || !order) {
       return NextResponse.json({ success: false, error: 'Order not found' }, { status: 404 });
