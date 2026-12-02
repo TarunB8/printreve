@@ -124,35 +124,14 @@ interface ZoneOption {
 const ZONE_OPTIONS_BY_GARMENT: Record<GarmentType, ZoneOption[]> = {
   't-shirts': [
     { id: 'front_chest', label: 'Front Chest', category: 'front' },
-    { id: 'left_chest', label: 'Left Chest', category: 'front' },
-    { id: 'right_chest', label: 'Right Chest', category: 'front' },
-    { id: 'full_front', label: 'Full Front', category: 'front' },
-    { id: 'upper_front', label: 'Upper Front', category: 'front' },
-    { id: 'lower_front', label: 'Lower Front', category: 'front' },
-    { id: 'back_center', label: 'Back Center', category: 'back' },
-    { id: 'upper_back', label: 'Upper Back', category: 'back' },
-    { id: 'lower_back', label: 'Lower Back', category: 'back' },
-    { id: 'left_sleeve', label: 'Left Sleeve', category: 'sleeve' },
-    { id: 'right_sleeve', label: 'Right Sleeve', category: 'sleeve' },
+    { id: 'back_center', label: 'Upper Back', category: 'back' },
   ],
   'hoodies': [
     { id: 'front_chest', label: 'Front Chest', category: 'front' },
-    { id: 'left_chest', label: 'Left Chest', category: 'front' },
-    { id: 'right_chest', label: 'Right Chest', category: 'front' },
-    { id: 'full_front', label: 'Full Front', category: 'front' },
-    { id: 'pocket_area', label: 'Kangaroo Pocket', category: 'front' },
-    { id: 'back_center', label: 'Back Center', category: 'back' },
-    { id: 'upper_back', label: 'Upper Back', category: 'back' },
-    { id: 'left_sleeve', label: 'Left Sleeve', category: 'sleeve' },
-    { id: 'right_sleeve', label: 'Right Sleeve', category: 'sleeve' },
+    { id: 'back_center', label: 'Upper Back', category: 'back' },
   ],
   'caps': [
-    { id: 'front_center_panel', label: 'Front Center Panel', category: 'panel' },
-    { id: 'left_front_panel', label: 'Left Front Panel', category: 'panel' },
-    { id: 'right_front_panel', label: 'Right Front Panel', category: 'panel' },
-    { id: 'left_side', label: 'Left Side', category: 'panel' },
-    { id: 'right_side', label: 'Right Side', category: 'panel' },
-    { id: 'back_panel', label: 'Back Panel', category: 'panel' },
+    { id: 'front_center_panel', label: 'Front Panel', category: 'panel' },
   ],
 };
 
@@ -188,9 +167,9 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
       zone: 'front_chest',
       fontFamily: FONT_OPTIONS[0].value,
       color: '#171717',
-      scale: 1,
+      scale: 0.6,
       posX: 0,
-      posY: -0.15,
+      posY: 0,
       rotation: 0,
       align: 'center',
       isBold: true,
@@ -330,12 +309,73 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
     }
 
     const urlColor = searchParams.get('color');
+    const resolvedGarment: GarmentType =
+      urlType === 'hoodies' || urlType === 'caps' || urlType === 't-shirts' ? urlType : 't-shirts';
     if (urlColor) {
-      const activeCat = (urlType as GarmentType) || 't-shirts';
-      const found = DEFAULT_COLORS[activeCat]?.find(
+      const found = DEFAULT_COLORS[resolvedGarment]?.find(
         (c) => c.name.toLowerCase() === urlColor.toLowerCase() || c.hex.toLowerCase() === urlColor.toLowerCase()
       );
       if (found) setSelectedColor(found);
+    }
+
+    // Hydrate placement from landing studio "Customise & Order" hand-off
+    const urlSide = searchParams.get('side');
+    const urlSize = searchParams.get('size');
+    const urlX = searchParams.get('x');
+    const urlY = searchParams.get('y');
+    const urlText = searchParams.get('text');
+    const urlHasArt = searchParams.get('hasArt') === '1';
+
+    if (urlSide || urlSize || urlX || urlY || urlText !== null || urlHasArt) {
+      const targetZone: PrintZone =
+        resolvedGarment === 'caps'
+          ? 'front_center_panel'
+          : urlSide === 'back'
+          ? 'back_center'
+          : 'front_chest';
+      setActiveZone(targetZone);
+
+      const parsedScale = urlSize ? Math.min(1, Math.max(0.2, Number(urlSize) / 100)) : 0.6;
+      const parsedX = urlX ? Math.min(1, Math.max(-1, Number(urlX))) : 0;
+      const parsedY = urlY ? Math.min(1, Math.max(-1, Number(urlY))) : 0;
+
+      if (urlHasArt) {
+        try {
+          const handoffArt = sessionStorage.getItem('printreve-handoff-art');
+          if (handoffArt) {
+            const artItem: ArtworkItem = {
+              id: 'art_handoff_1',
+              url: handoffArt,
+              name: 'Custom Artwork',
+              zone: targetZone,
+              scale: parsedScale,
+              posX: parsedX,
+              posY: parsedY,
+              rotation: 0,
+              visible: true,
+            };
+            setArtworks([artItem]);
+            setTextItems((prev) => prev.map((t) => ({ ...t, visible: false })));
+            setSelectedElementId(artItem.id);
+          }
+        } catch {}
+      } else {
+        setTextItems((prev) =>
+          prev.map((t, idx) =>
+            idx === 0
+              ? {
+                  ...t,
+                  zone: targetZone,
+                  text: urlText !== null && urlText.trim() ? urlText : t.text,
+                  scale: parsedScale,
+                  posX: parsedX,
+                  posY: parsedY,
+                  visible: true,
+                }
+              : t
+          )
+        );
+      }
     }
 
     const designId = searchParams.get('designId');

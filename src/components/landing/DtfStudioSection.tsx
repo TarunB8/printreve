@@ -44,11 +44,19 @@ export function DtfStudioSection() {
   const [side, setSide] = useState<DtfPrintSide>('front');
   const [artworkUrl, setArtworkUrl] = useState<string | null>(null);
   const [textOverlay, setTextOverlay] = useState('PRINTREVE');
-  const [scale, setScale] = useState(0.95);
+  const [sizePct, setSizePct] = useState(60);
   const [posX, setPosX] = useState(0);
   const [posY, setPosY] = useState(0);
+  const [showGuide, setShowGuide] = useState(false);
+  const guideTimerRef = useRef<number | null>(null);
   const [selectedSizes, setSelectedSizes] = useState<string[]>(['M', 'L', 'XL']);
   const [quantity, setQuantity] = useState(25);
+
+  const flashGuide = () => {
+    setShowGuide(true);
+    if (guideTimerRef.current) window.clearTimeout(guideTimerRef.current);
+    guideTimerRef.current = window.setTimeout(() => setShowGuide(false), 1000);
+  };
 
   const isNearRef = useRef(false);
 
@@ -101,6 +109,7 @@ export function DtfStudioSection() {
   useEffect(() => {
     return () => {
       if (prevUrlRef.current) URL.revokeObjectURL(prevUrlRef.current);
+      if (guideTimerRef.current) window.clearTimeout(guideTimerRef.current);
     };
   }, []);
 
@@ -111,6 +120,18 @@ export function DtfStudioSection() {
     const url = URL.createObjectURL(file);
     prevUrlRef.current = url;
     setArtworkUrl(url);
+    flashGuide();
+
+    // Persist lightweight data URL for /studio Customise & Order handoff
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string' && reader.result.length < 1_500_000) {
+        try {
+          sessionStorage.setItem('printreve-handoff-art', reader.result);
+        } catch {}
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const toggleSize = (sz: string) => {
@@ -193,9 +214,10 @@ export function DtfStudioSection() {
                 side={side}
                 artworkUrl={artworkUrl}
                 textOverlay={textOverlay}
-                scale={scale}
+                sizePct={sizePct}
                 posX={posX}
                 posY={posY}
+                showGuide={showGuide}
                 isInView={isInView}
                 onSnapshot={(url) => setSnapshotUrl(url)}
               />
@@ -263,19 +285,21 @@ export function DtfStudioSection() {
               </div>
             </div>
 
-            {/* Print Side */}
+            {/* Print Side (Caps: Front panel only) */}
             <div>
               <span className="block font-mono text-dtf-label text-[var(--ink-muted)] uppercase mb-2">Print side</span>
-              <div className="grid grid-cols-2 gap-2">
-                {(['front', 'back'] as DtfPrintSide[]).map((s) => {
-                  const disabled = garment === 'cap' && s === 'back';
-                  return (
+              <div className={`grid gap-2 ${garment === 'cap' ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                {(['front', 'back'] as DtfPrintSide[])
+                  .filter((s) => !(garment === 'cap' && s === 'back'))
+                  .map((s) => (
                     <button
                       key={s}
                       type="button"
-                      disabled={disabled}
-                      onClick={() => setSide(s)}
-                      className={`h-9 rounded-xl font-manrope text-xs font-semibold capitalize border transition-colors disabled:opacity-35 ${
+                      onClick={() => {
+                        setSide(s);
+                        flashGuide();
+                      }}
+                      className={`h-9 rounded-xl font-manrope text-xs font-semibold capitalize border transition-colors ${
                         side === s
                           ? 'bg-[var(--brand-accent)] text-white border-[var(--brand-accent)]'
                           : 'bg-[var(--surface-bg)] text-[var(--ink-primary)] border-[var(--hair)]'
@@ -283,8 +307,7 @@ export function DtfStudioSection() {
                     >
                       {s}
                     </button>
-                  );
-                })}
+                  ))}
               </div>
             </div>
 
@@ -311,6 +334,7 @@ export function DtfStudioSection() {
                   onChange={(e) => {
                     setArtworkUrl(null);
                     setTextOverlay(e.target.value);
+                    flashGuide();
                   }}
                   placeholder="PRINTREVE"
                   className="w-full h-8 px-2.5 rounded-lg border border-[var(--hair)] bg-[var(--surface-bg)] text-[var(--ink-primary)] text-xs font-mono focus:outline-none focus:border-[var(--brand-accent)]"
@@ -318,20 +342,23 @@ export function DtfStudioSection() {
               </div>
             </div>
 
-            {/* Sliders */}
+            {/* Sliders clamped strictly inside PRINT_AREAS (20-100%, default 60%) */}
             <div className="space-y-3 pt-1">
               <div>
                 <div className="flex justify-between font-mono text-[10px] text-[var(--ink-muted)] uppercase mb-1">
                   <span>Print size</span>
-                  <span>{Math.round(scale * 100)}%</span>
+                  <span>{sizePct}%</span>
                 </div>
                 <input
                   type="range"
-                  min={0.4}
-                  max={1.6}
-                  step={0.05}
-                  value={scale}
-                  onChange={(e) => setScale(parseFloat(e.target.value))}
+                  min={20}
+                  max={100}
+                  step={2}
+                  value={sizePct}
+                  onChange={(e) => {
+                    setSizePct(parseInt(e.target.value, 10));
+                    flashGuide();
+                  }}
                   className="w-full accent-[var(--brand-accent)]"
                 />
               </div>
@@ -343,11 +370,14 @@ export function DtfStudioSection() {
                   </div>
                   <input
                     type="range"
-                    min={-0.6}
-                    max={0.6}
+                    min={-1}
+                    max={1}
                     step={0.05}
                     value={posX}
-                    onChange={(e) => setPosX(parseFloat(e.target.value))}
+                    onChange={(e) => {
+                      setPosX(parseFloat(e.target.value));
+                      flashGuide();
+                    }}
                     className="w-full accent-[var(--brand-accent)]"
                   />
                 </div>
@@ -358,11 +388,14 @@ export function DtfStudioSection() {
                   </div>
                   <input
                     type="range"
-                    min={-0.6}
-                    max={0.6}
+                    min={-1}
+                    max={1}
                     step={0.05}
                     value={posY}
-                    onChange={(e) => setPosY(parseFloat(e.target.value))}
+                    onChange={(e) => {
+                      setPosY(parseFloat(e.target.value));
+                      flashGuide();
+                    }}
                     className="w-full accent-[var(--brand-accent)]"
                   />
                 </div>
@@ -405,7 +438,7 @@ export function DtfStudioSection() {
             {/* Actions: Studio Order First, Download & Optional WhatsApp */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
               <Link
-                href="/studio"
+                href={`/studio?type=${garment === 'tee' ? 't-shirts' : garment === 'cap' ? 'caps' : 'hoodies'}&color=${encodeURIComponent(color.name)}&side=${effectiveSide.toLowerCase()}&size=${sizePct}&x=${posX}&y=${posY}&text=${encodeURIComponent(artworkUrl ? '' : textOverlay)}${artworkUrl ? '&hasArt=1' : ''}`}
                 className="magnetic-cta h-11 rounded-full bg-[var(--brand-accent)] text-[var(--accent-fg)] hover:bg-[var(--brand-hover)] font-manrope text-xs font-bold flex items-center justify-center transition-colors"
               >
                 Customise &amp; Order

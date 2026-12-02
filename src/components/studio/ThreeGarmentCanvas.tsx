@@ -13,7 +13,8 @@ import {
 } from 'lucide-react';
 import { GarmentType, GarmentModelInstance } from './garments/types';
 import { loadGarmentModel } from './garments/ModelLoader';
-import { ArtworkItem, TextItem, renderUVTexture, PrintZone } from './utils/textureGenerator';
+import { applyProjectedDecals, DecalPlacementInput, PrintSide } from './garments/printAreas';
+import { ArtworkItem, TextItem, PrintZone } from './utils/textureGenerator';
 
 export interface ThreeGarmentCanvasRef {
   captureSnapshot: () => string;
@@ -65,7 +66,41 @@ const ThreeGarmentCanvas = forwardRef<ThreeGarmentCanvasRef, ThreeGarmentCanvasP
     const [isLoadingModel, setIsLoadingModel] = useState(true);
 
     const pointerStartRef = useRef({ x: 0, y: 0 });
-    const zoomLevel = useRef(garmentType === 'caps' ? 2.2 : 2.85);
+    const cleanupDecalsRef = useRef<(() => void) | null>(null);
+    const guideTimerRef = useRef<number | null>(null);
+    const [showGuide, setShowGuide] = useState(false);
+
+    const flashGuide = () => {
+      setShowGuide(true);
+      if (guideTimerRef.current) window.clearTimeout(guideTimerRef.current);
+      guideTimerRef.current = window.setTimeout(() => setShowGuide(false), 1000);
+    };
+
+    const fitWholeGarment = (group: THREE.Group, cam: THREE.PerspectiveCamera) => {
+      const prevRot = group.rotation.clone();
+      const prevPos = group.position.clone();
+      group.rotation.set(0, 0, 0);
+      group.position.set(0, 0, 0);
+      group.updateMatrixWorld(true);
+
+      const box = new THREE.Box3().setFromObject(group);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+
+      group.rotation.copy(prevRot);
+      group.position.copy(prevPos);
+      group.updateMatrixWorld(true);
+
+      const vFov = THREE.MathUtils.degToRad(cam.fov);
+      const aspect = Math.max(0.45, cam.aspect);
+      const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
+      const pad = 1.22;
+      const distV = (size.y * pad) / (2 * Math.tan(vFov / 2));
+      const distH = (size.x * pad) / (2 * Math.tan(hFov / 2));
+      const dist = Math.max(distV, distH) + size.z * 0.55;
+      cam.position.set(center.x, center.y, dist);
+      cam.lookAt(center.x, center.y, 0);
+    };
 
     // 1. Initialize Three.js Scene, Camera, Lighting & Renderer
     useEffect(() => {
@@ -79,7 +114,6 @@ const ThreeGarmentCanvas = forwardRef<ThreeGarmentCanvasRef, ThreeGarmentCanvasP
 
       // Camera
       const initialZ = garmentType === 'caps' ? 2.2 : 2.85;
-      zoomLevel.current = initialZ;
       const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
       camera.position.set(0, 0, initialZ);
       cameraRef.current = camera;
@@ -186,13 +220,9 @@ const ThreeGarmentCanvas = forwardRef<ThreeGarmentCanvasRef, ThreeGarmentCanvasP
         }
 
         try {
-          const hasGraphics =
-            artworks.some((a) => a.visible !== false) ||
-            textItems.some((t) => t.visible !== false && t.text.trim().length > 0);
-
           const modelInstance = await loadGarmentModel(garmentType, {
-            colorHex: hasGraphics ? '#FFFFFF' : colorHex,
-            texture: hasGraphics ? dynamicTextureRef.current : (null as any),
+            colorHex: colorHexRef.current,
+            texture: null,
           });
 
           if (!isMounted) {
@@ -204,28 +234,14 @@ const ThreeGarmentCanvas = forwardRef<ThreeGarmentCanvasRef, ThreeGarmentCanvasP
           garmentGroupRef.current = modelInstance.group;
           sceneRef.current.add(modelInstance.group);
 
-          // Apply latest color and texture on load
-          const currentColor = colorHexRef.current;
-          if (hasGraphics && dynamicTextureRef.current) {
-            modelInstance.updateTexture(dynamicTextureRef.current);
-            modelInstance.updateColor('#FFFFFF');
-          } else {
-            modelInstance.updateTexture(null as any);
-            modelInstance.updateColor(currentColor);
-          }
-
-          // Position camera based on garment dimensions
-          const targetZ = garmentType === 'caps' ? 2.2 : 2.85;
-          zoomLevel.current = targetZ;
-          if (cameraRef.current) {
-            cameraRef.current.position.set(0, 0, targetZ);
-          }
-
-          // Initial rotation
+          // Whole-garment framing (~10% margin) & initial front angle
           if (garmentType === 'caps') {
-            modelInstance.group.rotation.set(0.18, -0.55, 0);
+            modelInstance.group.rotation.set(0.16, -0.25, 0);
           } else {
             modelInstance.group.rotation.set(0, 0, 0);
+          }
+          if (cameraRef.current) {
+            fitWholeGarment(modelInstance.group, cameraRef.current);
           }
           setActiveAngle('front');
         } catch (err) {
@@ -242,43 +258,70 @@ const ThreeGarmentCanvas = forwardRef<ThreeGarmentCanvasRef, ThreeGarmentCanvasP
       };
     }, [garmentType]);
 
-    // 3. Update Garment Material Color & Texture Live
+    // 3. Plain garment fabric color + Projected 3D Decals inside PRINT_AREAS
     useEffect(() => {
-      const canvas = textureCanvasRef.current;
-      if (!canvas) return;
+      const model = modelInstanceRef.current;
+      const renderer = rendererRef.current;
+      if (!model || !renderer || isLoadingModel) return;
 
-      const hasGraphics =
-        artworks.some((a) => a.visible !== false) ||
-        textItems.some((t) => t.visible !== false && t.text.trim().length > 0);
+      model.updateTexture(null);
+      model.updateColor(colorHex);
 
-      renderUVTexture({
-        canvas,
-        garmentType,
-        garmentColorHex: colorHex,
-        artworks,
-        textItems,
-        selectedElementId,
-        onRenderComplete: () => {
-          if (dynamicTextureRef.current) {
-            dynamicTextureRef.current.needsUpdate = true;
-          }
-        },
+      const zoneToSide = (zone: PrintZone): PrintSide => {
+        if (garmentType === 'caps') return 'front';
+        return zone.includes('back') ? 'back' : 'front';
+      };
+
+      const placements: DecalPlacementInput[] = [];
+      for (const art of artworks) {
+        if (art.visible === false) continue;
+        placements.push({
+          garmentType,
+          side: zoneToSide(art.zone),
+          sizePct: Math.min(100, Math.max(20, Math.round((art.scale || 0.6) * 100))),
+          posX: art.posX || 0,
+          posY: art.posY || 0,
+          artworkUrl: art.url,
+        });
+      }
+      for (const txt of textItems) {
+        if (txt.visible === false || !txt.text.trim()) continue;
+        placements.push({
+          garmentType,
+          side: zoneToSide(txt.zone),
+          sizePct: Math.min(100, Math.max(20, Math.round((txt.scale || 0.6) * 100))),
+          posX: txt.posX || 0,
+          posY: txt.posY || 0,
+          text: txt.text,
+          textColor: txt.color,
+          fontFamily: txt.fontFamily,
+          isBold: txt.isBold,
+          isItalic: txt.isItalic,
+        });
+      }
+
+      flashGuide();
+      let cancelled = false;
+      applyProjectedDecals(
+        model.group,
+        placements.length > 0
+          ? placements
+          : [{ garmentType, side: zoneToSide(activeZone), sizePct: 60, posX: 0, posY: 0 }],
+        renderer,
+        showGuide ? zoneToSide(activeZone) : null
+      ).then((disposeDecals) => {
+        if (cancelled) {
+          disposeDecals();
+          return;
+        }
+        cleanupDecalsRef.current?.();
+        cleanupDecalsRef.current = disposeDecals;
       });
 
-      if (dynamicTextureRef.current) {
-        dynamicTextureRef.current.needsUpdate = true;
-      }
-
-      if (modelInstanceRef.current) {
-        if (hasGraphics && dynamicTextureRef.current) {
-          modelInstanceRef.current.updateTexture(dynamicTextureRef.current);
-          modelInstanceRef.current.updateColor('#FFFFFF');
-        } else {
-          modelInstanceRef.current.updateTexture(null as any);
-          modelInstanceRef.current.updateColor(colorHex);
-        }
-      }
-    }, [garmentType, colorHex, artworks, textItems, selectedElementId]);
+      return () => {
+        cancelled = true;
+      };
+    }, [garmentType, colorHex, artworks, textItems, activeZone, isLoadingModel, showGuide]);
 
     // 4. Automatic Camera Angle Alignment when active print zone changes
     useEffect(() => {
@@ -348,21 +391,12 @@ const ThreeGarmentCanvas = forwardRef<ThreeGarmentCanvasRef, ThreeGarmentCanvasP
       }
     };
 
-    // Zoom handler
-    const handleZoom = (delta: number) => {
-      if (!cameraRef.current) return;
-      const minZ = garmentType === 'caps' ? 1.4 : 1.8;
-      const maxZ = garmentType === 'caps' ? 3.6 : 4.4;
-      zoomLevel.current = Math.max(minZ, Math.min(maxZ, zoomLevel.current + delta));
-      cameraRef.current.position.z = zoomLevel.current;
-    };
-
-    // Reset View
+    // Zoom disabled per Studio spec; orbit & angle resets remain active
     const handleReset = () => {
       rotateToAngle('front');
-      const targetZ = garmentType === 'caps' ? 2.2 : 2.85;
-      zoomLevel.current = targetZ;
-      if (cameraRef.current) cameraRef.current.position.set(0, 0, targetZ);
+      if (garmentGroupRef.current && cameraRef.current) {
+        fitWholeGarment(garmentGroupRef.current, cameraRef.current);
+      }
     };
 
     // Toggle Fullscreen
@@ -400,12 +434,6 @@ const ThreeGarmentCanvas = forwardRef<ThreeGarmentCanvasRef, ThreeGarmentCanvasP
       setIsPointerDown(false);
     };
 
-    // Wheel Zoom handler
-    const handleWheel = (e: React.WheelEvent) => {
-      e.preventDefault();
-      handleZoom(e.deltaY * 0.002);
-    };
-
     // Expose imperative methods to parent via Ref
     useImperativeHandle(ref, () => ({
       captureSnapshot: () => {
@@ -431,15 +459,14 @@ const ThreeGarmentCanvas = forwardRef<ThreeGarmentCanvasRef, ThreeGarmentCanvasP
           </div>
         )}
 
-        {/* 3D WebGL Canvas */}
+        {/* 3D WebGL Canvas (orbit enabled, zoom disabled) */}
         <div
           ref={mountRef}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerLeave={handlePointerUp}
-          onWheel={handleWheel}
-          className={`w-full h-full flex items-center justify-center touch-none ${
+          className={`w-full h-full flex items-center justify-center touch-pan-y ${
             isPointerDown ? 'cursor-grabbing' : 'cursor-grab'
           }`}
         />
@@ -517,25 +544,8 @@ const ThreeGarmentCanvas = forwardRef<ThreeGarmentCanvasRef, ThreeGarmentCanvasP
           </button>
         </div>
 
-        {/* Right Floating Zoom & Fullscreen Controls */}
-        <div className="absolute right-4 bottom-20 z-20 flex flex-col gap-1.5 p-1.5 rounded-2xl bg-white/90 backdrop-blur-md border border-slate-200 shadow-md">
-          <button
-            type="button"
-            title="Zoom In"
-            onClick={() => handleZoom(-0.25)}
-            className="w-8 h-8 flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors"
-          >
-            <ZoomIn className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            title="Zoom Out"
-            onClick={() => handleZoom(0.25)}
-            className="w-8 h-8 flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors"
-          >
-            <ZoomOut className="w-4 h-4" />
-          </button>
-          <div className="w-full h-[1px] bg-slate-200 my-0.5" />
+        {/* Right Floating Fullscreen Control (zoom disabled per spec) */}
+        <div className="absolute right-4 bottom-20 z-20 flex flex-col gap-1.5 p-1.5 rounded-2xl bg-white/90 border border-slate-200 shadow-md">
           <button
             type="button"
             title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
@@ -548,7 +558,7 @@ const ThreeGarmentCanvas = forwardRef<ThreeGarmentCanvasRef, ThreeGarmentCanvasP
 
         {/* Bottom Hint */}
         <div className="absolute bottom-2 right-4 z-10 text-[10px] text-slate-400 font-medium hidden sm:block">
-          Drag to rotate 360° • Scroll to zoom
+          Drag to orbit 360°
         </div>
       </div>
     );

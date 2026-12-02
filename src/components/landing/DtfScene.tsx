@@ -4,7 +4,7 @@ import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } f
 import * as THREE from 'three';
 import { GarmentModelInstance, GarmentType } from '@/components/studio/garments/types';
 import { loadGarmentModel } from '@/components/studio/garments/ModelLoader';
-import { ArtworkItem, TextItem, renderUVTexture } from '@/components/studio/utils/textureGenerator';
+import { applyProjectedDecals, PrintSide } from '@/components/studio/garments/printAreas';
 import { BrandLoader } from '@/components/ui/BrandLoader';
 import { getQualityProfile, subscribeQuality } from '@/lib/adaptiveQuality';
 import { registerPerfRenderer } from '@/lib/perfTelemetry';
@@ -19,9 +19,10 @@ export interface DtfSceneProps {
   side: DtfPrintSide;
   artworkUrl: string | null;
   textOverlay: string;
-  scale: number;
+  sizePct: number;
   posX: number;
   posY: number;
+  showGuide?: boolean;
   isInView?: boolean;
   onSnapshot?: (url: string) => void;
 }
@@ -36,8 +37,50 @@ function mapGarmentType(g: DtfGarment): GarmentType {
   return 'hoodies';
 }
 
+function fitWholeGarment(group: THREE.Group, camera: THREE.PerspectiveCamera) {
+  const prevRot = group.rotation.clone();
+  const prevPos = group.position.clone();
+  group.rotation.set(0, 0, 0);
+  group.position.set(0, 0, 0);
+  group.updateMatrixWorld(true);
+
+  const box = new THREE.Box3().setFromObject(group);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+
+  group.rotation.copy(prevRot);
+  group.position.copy(prevPos);
+  group.updateMatrixWorld(true);
+
+  const vFov = THREE.MathUtils.degToRad(camera.fov);
+  const aspect = Math.max(0.45, camera.aspect);
+  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
+  const pad = 1.22; // ~10% margin on every side so hood, hem & brim are never cropped
+  const distV = (size.y * pad) / (2 * Math.tan(vFov / 2));
+  const distH = (size.x * pad) / (2 * Math.tan(hFov / 2));
+  const dist = Math.max(distV, distH) + size.z * 0.55;
+
+  camera.position.set(center.x, center.y, dist);
+  camera.lookAt(center.x, center.y, 0);
+}
+
 const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
-  ({ garment, colorHex, side, artworkUrl, textOverlay, scale, posX, posY, isInView = true, onSnapshot }, ref) => {
+  (
+    {
+      garment,
+      colorHex,
+      side,
+      artworkUrl,
+      textOverlay,
+      sizePct,
+      posX,
+      posY,
+      showGuide = false,
+      isInView = true,
+      onSnapshot,
+    },
+    ref
+  ) => {
     const mountRef = useRef<HTMLDivElement>(null);
     const draggingRef = useRef(false);
     const lastPosRef = useRef({ x: 0, y: 0 });
@@ -49,13 +92,13 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
     const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
     const modelInstanceRef = useRef<GarmentModelInstance | null>(null);
     const garmentGroupRef = useRef<THREE.Group | null>(null);
-    const textureCanvasRef = useRef<HTMLCanvasElement | null>(null);
-    const dynamicTextureRef = useRef<THREE.CanvasTexture | null>(null);
     const invalidateRef = useRef<((spinMs?: number) => void) | null>(null);
+    const targetRotYRef = useRef<number | null>(null);
     const colorHexRef = useRef(colorHex);
     colorHexRef.current = colorHex;
     const colorLerpActiveRef = useRef(false);
     const targetThreeColorRef = useRef(new THREE.Color(colorHex));
+    const cleanupDecalsRef = useRef<(() => void) | null>(null);
     const onSnapshotRef = useRef(onSnapshot);
     onSnapshotRef.current = onSnapshot;
 
@@ -73,7 +116,7 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
       },
     }));
 
-    // 1. Initialize Three.js Scene & Lighting (on-demand rendering)
+    // 1. Initialize Three.js Scene & Lighting (on-demand rendering, no zoom)
     useEffect(() => {
       const container = mountRef.current;
       if (!container) return;
@@ -83,8 +126,8 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
       const scene = new THREE.Scene();
       sceneRef.current = scene;
 
-      const camera = new THREE.PerspectiveCamera(35, w / h, 0.1, 100);
-      camera.position.set(0, 0, 2.85);
+      const camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 100);
+      camera.position.set(0, 0, 3.2);
       cameraRef.current = camera;
 
       let renderer: THREE.WebGLRenderer;
@@ -117,9 +160,7 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
         e.preventDefault();
         setContextLost(true);
       };
-      const onContextRestored = () => {
-        setContextLost(false);
-      };
+      const onContextRestored = () => setContextLost(false);
       renderer.domElement.addEventListener('webglcontextlost', onContextLost);
       renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
@@ -127,7 +168,7 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
       container.appendChild(renderer.domElement);
 
       scene.add(new THREE.AmbientLight('#ffffff', 0.9));
-      const keyLight = new THREE.DirectionalLight('#fffbf5', 1.65);
+      const keyLight = new THREE.DirectionalLight('#fffbf5', 1.6);
       keyLight.position.set(3, 5, 4);
       scene.add(keyLight);
 
@@ -135,21 +176,11 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
       fillLight.position.set(-4, 2, 3);
       scene.add(fillLight);
 
-      const rimLight = new THREE.DirectionalLight('#35e0ff', 1.1);
+      const rimLight = new THREE.DirectionalLight('#6fd9ff', 0.9);
       rimLight.position.set(0, 4, -4);
       scene.add(rimLight);
 
       scene.add(new THREE.HemisphereLight('#ffffff', '#1b2030', 0.65));
-
-      const texCanvas = document.createElement('canvas');
-      texCanvas.width = 1024;
-      texCanvas.height = 1024;
-      textureCanvasRef.current = texCanvas;
-
-      const dynamicTexture = new THREE.CanvasTexture(texCanvas);
-      dynamicTexture.flipY = false;
-      dynamicTexture.colorSpace = THREE.SRGBColorSpace;
-      dynamicTextureRef.current = dynamicTexture;
 
       let active = true;
       let rafId = 0;
@@ -161,17 +192,31 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
         if (!active || document.hidden || !isInViewRef.current) return;
         const now = performance.now();
         let keepAnimating = false;
-        if (now < spinUntil && garmentGroupRef.current && !draggingRef.current) {
+
+        if (targetRotYRef.current !== null && garmentGroupRef.current && !draggingRef.current) {
+          const curY = garmentGroupRef.current.rotation.y;
+          const diff = targetRotYRef.current - curY;
+          if (Math.abs(diff) > 0.008) {
+            garmentGroupRef.current.rotation.y += diff * 0.2;
+            dirty = true;
+            keepAnimating = true;
+          } else {
+            garmentGroupRef.current.rotation.y = targetRotYRef.current;
+            targetRotYRef.current = null;
+            dirty = true;
+          }
+        } else if (now < spinUntil && garmentGroupRef.current && !draggingRef.current) {
           const rem = Math.min(1, (spinUntil - now) / 550);
-          garmentGroupRef.current.rotation.y += 0.045 * rem;
+          garmentGroupRef.current.rotation.y += 0.03 * rem;
           dirty = true;
           keepAnimating = true;
         }
+
         if (colorLerpActiveRef.current && modelInstanceRef.current) {
           const targetCol = targetThreeColorRef.current;
           let stillLerping = false;
           modelInstanceRef.current.materials.forEach((m) => {
-            m.color.lerp(targetCol, 0.22);
+            m.color.lerp(targetCol, 0.24);
             if (
               Math.abs(m.color.r - targetCol.r) +
                 Math.abs(m.color.g - targetCol.g) +
@@ -185,6 +230,7 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
           dirty = true;
           if (stillLerping) keepAnimating = true;
         }
+
         if (dirty) {
           dirty = false;
           renderer.render(scene, camera);
@@ -197,9 +243,7 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
       const invalidate = (spinMs = 0) => {
         dirty = true;
         if (spinMs > 0) spinUntil = Math.max(spinUntil, performance.now() + spinMs);
-        if (!rafId && active) {
-          rafId = requestAnimationFrame(renderOnce);
-        }
+        if (!rafId && active) rafId = requestAnimationFrame(renderOnce);
       };
       invalidateRef.current = invalidate;
 
@@ -210,13 +254,13 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
         camera.aspect = nw / nh;
         camera.updateProjectionMatrix();
         renderer.setSize(nw, nh);
+        if (garmentGroupRef.current) fitWholeGarment(garmentGroupRef.current, camera);
         invalidate();
       });
       ro.observe(container);
 
       return () => {
         active = false;
-        // Preserve snapshot poster before evicting/unmounting
         if (modelInstanceRef.current) {
           try {
             renderer.render(scene, camera);
@@ -226,31 +270,33 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
         }
         if (rafId) cancelAnimationFrame(rafId);
         invalidateRef.current = null;
+        cleanupDecalsRef.current?.();
+        cleanupDecalsRef.current = null;
         ro.disconnect();
         unsubQuality();
-        dynamicTexture.dispose();
         renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
         renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
-        if (renderer.domElement.parentElement) {
-          renderer.domElement.parentElement.removeChild(renderer.domElement);
-        }
+        if (renderer.domElement.parentElement) renderer.domElement.parentElement.removeChild(renderer.domElement);
         unregisterPerf();
         renderer.dispose();
       };
     }, []);
 
-    // Trigger subtle spin-in settle when section enters viewport
+    // Trigger subtle settle when entering viewport
     useEffect(() => {
-      if (isInView) invalidateRef.current?.(550);
+      if (isInView) invalidateRef.current?.(450);
     }, [isInView]);
 
-    // 2. Load Realistic GLB Model (cached cleanly via ModelLoader)
+    // 2. Load Realistic GLB Model (plain fabric color only — never map artwork over whole garment)
     useEffect(() => {
       let active = true;
       setIsLoading(true);
 
       async function switchModel() {
-        if (!sceneRef.current || !dynamicTextureRef.current) return;
+        if (!sceneRef.current || !cameraRef.current) return;
+
+        cleanupDecalsRef.current?.();
+        cleanupDecalsRef.current = null;
 
         if (modelInstanceRef.current) {
           sceneRef.current.remove(modelInstanceRef.current.group);
@@ -261,7 +307,7 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
         try {
           const modelInstance = await loadGarmentModel(studioGarment, {
             colorHex: colorHexRef.current,
-            texture: dynamicTextureRef.current,
+            texture: null,
           });
 
           if (!active) {
@@ -273,16 +319,15 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
           garmentGroupRef.current = modelInstance.group;
           sceneRef.current.add(modelInstance.group);
 
-          if (cameraRef.current) {
-            cameraRef.current.position.set(0, 0, studioGarment === 'caps' ? 2.2 : 2.85);
-          }
+          // Whole-garment front-on default framing with ~10% padding
           modelInstance.group.rotation.set(
-            studioGarment === 'caps' ? 0.18 : 0,
-            studioGarment === 'caps' ? -0.45 : -0.35,
+            studioGarment === 'caps' ? 0.16 : 0,
+            studioGarment === 'caps' ? -0.25 : 0,
             0
           );
+          fitWholeGarment(modelInstance.group, cameraRef.current);
 
-          if (rendererRef.current && cameraRef.current && typeof rendererRef.current.compileAsync === 'function') {
+          if (rendererRef.current && typeof rendererRef.current.compileAsync === 'function') {
             await rendererRef.current.compileAsync(sceneRef.current, cameraRef.current).catch(() => {});
           }
           invalidateRef.current?.();
@@ -299,101 +344,75 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
       };
     }, [studioGarment]);
 
-    // 3. Rotate to selected print side (Front / Back)
+    // 3. Smoothly rotate garment 180° when switching Front <-> Back
     useEffect(() => {
       const group = garmentGroupRef.current;
       if (!group) return;
       if (studioGarment === 'caps') {
-        group.rotation.set(0.18, -0.45, 0);
+        group.rotation.x = 0.16;
+        targetRotYRef.current = -0.25;
       } else {
-        group.rotation.set(0, side === 'back' ? Math.PI : 0, 0);
+        group.rotation.x = 0;
+        targetRotYRef.current = side === 'back' ? Math.PI : 0;
       }
       invalidateRef.current?.();
-    }, [side, studioGarment]);
+    }, [side, studioGarment, isLoading]);
 
-    // 4. Project Artwork / Text onto Garment UV Texture
+    // 4. Plain garment fabric color update (smooth RGB lerp)
     useEffect(() => {
-      const canvas = textureCanvasRef.current;
-      const tex = dynamicTextureRef.current;
       const model = modelInstanceRef.current;
-      if (!canvas || !tex || !model) return;
+      if (!model) return;
+      model.updateTexture(null);
+      targetThreeColorRef.current.set(colorHex);
+      colorLerpActiveRef.current = true;
+      invalidateRef.current?.();
+    }, [colorHex, isLoading]);
 
-      const effectiveZone =
-        studioGarment === 'caps'
-          ? ('front_center_panel' as const)
-          : side === 'back'
-          ? ('back_center' as const)
-          : ('front_chest' as const);
-
-      const artworks: ArtworkItem[] = artworkUrl
-        ? [
-            {
-              id: 'landing-art',
-              url: artworkUrl,
-              name: 'Custom Artwork',
-              zone: effectiveZone,
-              scale,
-              posX,
-              posY,
-              rotation: 0,
-              visible: true,
-            },
-          ]
-        : [];
-
-      const textItems: TextItem[] =
-        !artworkUrl && textOverlay.trim()
-          ? [
-              {
-                id: 'landing-txt',
-                text: textOverlay.trim(),
-                zone: effectiveZone,
-                fontFamily: 'Michroma, sans-serif',
-                color: colorHex.toLowerCase() === '#f4f4f2' ? '#111318' : '#e9edf5',
-                scale,
-                posX,
-                posY,
-                rotation: 0,
-                align: 'center',
-                isBold: true,
-                isItalic: false,
-                visible: true,
-              },
-            ]
-          : [];
-
-      const hasGraphics = artworks.length > 0 || textItems.length > 0;
-      if (!hasGraphics) {
-        model.updateTexture(null as unknown as THREE.CanvasTexture);
-        targetThreeColorRef.current.set(colorHex);
-        colorLerpActiveRef.current = true;
-        invalidateRef.current?.();
-        return;
-      }
+    // 5. Projected 3D Decal onto valid PRINT_AREAS only (chest / upper back / cap front)
+    useEffect(() => {
+      const model = modelInstanceRef.current;
+      const renderer = rendererRef.current;
+      if (!model || !renderer || isLoading) return;
 
       let cancelled = false;
-      renderUVTexture({
-        canvas,
-        garmentType: studioGarment,
-        garmentColorHex: colorHex,
-        artworks,
-        textItems,
-        onRenderComplete: () => {
-          if (cancelled || !modelInstanceRef.current) return;
-          tex.needsUpdate = true;
-          model.updateTexture(tex);
-          model.updateColor('#FFFFFF');
-          invalidateRef.current?.();
-        },
+      const effectiveSide: PrintSide = studioGarment === 'caps' ? 'front' : side;
+
+      applyProjectedDecals(
+        model.group,
+        [
+          {
+            garmentType: studioGarment,
+            side: effectiveSide,
+            sizePct,
+            posX,
+            posY,
+            text: artworkUrl ? '' : textOverlay,
+            textColor: colorHex.toLowerCase() === '#f4f4f2' ? '#111318' : '#e9edf5',
+            fontFamily: 'Michroma, Poppins, sans-serif',
+            isBold: true,
+            artworkUrl,
+          },
+        ],
+        renderer,
+        showGuide ? effectiveSide : null
+      ).then((disposeDecals) => {
+        if (cancelled) {
+          disposeDecals();
+          return;
+        }
+        cleanupDecalsRef.current?.();
+        cleanupDecalsRef.current = disposeDecals;
+        invalidateRef.current?.();
       });
 
       return () => {
         cancelled = true;
       };
-    }, [studioGarment, colorHex, side, artworkUrl, textOverlay, scale, posX, posY, isLoading]);
+    }, [studioGarment, side, artworkUrl, textOverlay, sizePct, posX, posY, showGuide, colorHex, isLoading]);
 
     const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
       draggingRef.current = true;
+      targetRotYRef.current = null;
       lastPosRef.current = { x: e.clientX, y: e.clientY };
     };
     const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -424,7 +443,7 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
           </div>
         )}
         {!contextLost && isLoading && (
-          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[#0d0f14]/85">
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[#06070a]/90">
             <BrandLoader compact dark message={`Loading 3D ${garment}...`} />
           </div>
         )}
@@ -435,7 +454,7 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
           onPointerUp={onPointerUp}
           onPointerLeave={onPointerUp}
           className="w-full h-full cursor-grab active:cursor-grabbing touch-pan-y"
-          aria-label="Interactive 3D garment preview — drag to rotate"
+          aria-label="Interactive 3D garment preview — drag to orbit"
         />
       </div>
     );
