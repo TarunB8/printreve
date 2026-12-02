@@ -62,7 +62,7 @@ export function DtfStoryZone() {
 
     const mountIo = new IntersectionObserver(
       (entries) => setNearViewport(entries.some((e) => e.isIntersecting)),
-      { rootMargin: '220px 0px' }
+      { rootMargin: '60px 0px' }
     );
     mountIo.observe(el);
 
@@ -172,7 +172,7 @@ export function DtfStoryZone() {
     <section
       id="story-zone"
       ref={zoneRef}
-      className="relative bg-[#06070a] text-[#e9edf5] contain-layout"
+      className="relative overflow-clip bg-[#06070a] text-[#e9edf5] contain-layout"
     >
       {/* Top 30svh gradient seam (page background <-> #06070a) */}
       <div
@@ -277,7 +277,7 @@ export function DtfStoryZone() {
       <div className="relative z-10 max-w-[1200px] mx-auto px-4 sm:px-6 md:px-[6vw] pt-[46svh] lg:pt-[18svh] pb-20 space-y-[32svh] lg:space-y-[42svh] pointer-events-none">
         {/* Process Heading Anchor */}
         <div id="process" className="scroll-mt-24 max-w-[36rem] pointer-events-auto">
-          <div className="rounded-2xl border border-white/12 bg-[#0d0f14]/92 p-6 sm:p-8 shadow-lg">
+          <div className="rounded-2xl border border-white/15 bg-[#0d0f14]/95 p-6 sm:p-8 shadow-lg">
             <div className="flex items-center justify-between gap-3">
               <p data-eyebrow-reveal className="font-mono text-dtf-label text-[#E88758] font-semibold uppercase">
                 {process.eyebrow}
@@ -309,8 +309,8 @@ export function DtfStoryZone() {
               className={`max-w-[28rem] pointer-events-auto ${isRight ? 'lg:ml-auto' : 'lg:mr-auto'}`}
             >
               <article
-                className={`rounded-2xl border p-6 sm:p-7 bg-[#0d0f14]/92 transition-colors ${
-                  activeBeat === i ? 'border-[#35e0ff]/75' : 'border-white/12'
+                className={`rounded-2xl border p-6 sm:p-7 bg-[#0d0f14]/95 transition-colors ${
+                  activeBeat === i ? 'border-[#35e0ff]/75' : 'border-white/15'
                 }`}
               >
                 <div className="flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.16em]">
@@ -337,7 +337,7 @@ export function DtfStoryZone() {
           data-beat="5"
           className="scroll-mt-24 max-w-[44rem] pointer-events-auto"
         >
-          <div className="rounded-2xl border border-white/12 bg-[#0d0f14]/94 p-6 sm:p-9 space-y-5">
+          <div className="rounded-2xl border border-white/15 bg-[#0d0f14]/95 p-6 sm:p-9 space-y-5">
             <div className="flex items-center justify-between gap-4">
               <p data-eyebrow-reveal className="font-mono text-dtf-label text-[#E88758] font-semibold uppercase">
                 {why.eyebrow}
@@ -369,7 +369,7 @@ export function DtfStoryZone() {
               <div
                 key={item.term}
                 data-reveal
-                className="rounded-2xl border border-white/12 bg-[#0d0f14]/92 p-5 space-y-2"
+                className="rounded-2xl border border-white/15 bg-[#0d0f14]/95 p-5 space-y-2"
               >
                 <h3 className="font-mono text-dtf-label text-[#E88758] font-semibold uppercase">
                   {item.term}
@@ -385,7 +385,7 @@ export function DtfStoryZone() {
               <div
                 key={b.title}
                 data-reveal
-                className="rounded-2xl border border-white/12 bg-[#0d0f14]/92 p-6 space-y-2"
+                className="rounded-2xl border border-white/15 bg-[#0d0f14]/95 p-6 space-y-2"
               >
                 <h3 className="font-michroma text-xs tracking-[0.08em] text-[#35e0ff] uppercase">
                   {b.title}
@@ -396,7 +396,7 @@ export function DtfStoryZone() {
           </div>
 
           {/* Good to know + Design yours CTA */}
-          <div className="rounded-2xl border border-white/15 bg-[#0d0f14]/94 p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+          <div className="rounded-2xl border border-white/15 bg-[#0d0f14]/95 p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
             <div className="space-y-4 max-w-[44rem]">
               <h3 className="font-michroma text-sm tracking-[0.08em] text-[#e9edf5] uppercase">
                 Good to know
