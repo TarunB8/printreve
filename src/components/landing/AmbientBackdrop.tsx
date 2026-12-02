@@ -4,7 +4,7 @@ import React, { useEffect, useRef } from 'react';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { getQualityTier, subscribeQuality } from '@/lib/adaptiveQuality';
 import { clamp } from '@/lib/math';
-import { getCachedBounds, onFrame, registerBounds } from '@/lib/scroll';
+import { getCachedBounds, getIsScrolling, onFrame, registerBounds } from '@/lib/scroll';
 
 interface Speck {
   x: number;
@@ -102,8 +102,8 @@ export function AmbientBackdrop() {
         }
       }
 
-      // 30 fps capped 2D speck field
-      if (!specksVisible || document.hidden || !ctx) return;
+      // 30 fps capped 2D speck field (paused while actively scrolling so scroll stays 60fps)
+      if (!specksVisible || document.hidden || !ctx || getIsScrolling()) return;
       if (time - lastDrawTime < 33) return;
       const dt = lastDrawTime ? Math.min(0.1, (time - lastDrawTime) / 1000) : 0.033;
       lastDrawTime = time;

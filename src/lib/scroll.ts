@@ -101,9 +101,9 @@ export function forceRevealInViewport(container?: ParentNode | null, extraBottom
 export function startScroll(reducedMotion: boolean): () => void {
   if (!reducedMotion) {
     lenis = new Lenis({
-      lerp: 0.09,
+      lerp: 0.14,
       smoothWheel: true,
-      wheelMultiplier: 0.9,
+      wheelMultiplier: 1,
       syncTouch: false,
     });
   }
@@ -113,10 +113,15 @@ export function startScroll(reducedMotion: boolean): () => void {
     document.fonts.ready.then(() => refreshAllCachedBounds());
   }
 
+  let resizeRaf = 0;
   if (typeof ResizeObserver !== 'undefined') {
     sharedResizeObserver = new ResizeObserver(() => {
-      refreshAllCachedBounds();
-      lenis?.resize();
+      if (resizeRaf) return;
+      resizeRaf = window.requestAnimationFrame(() => {
+        resizeRaf = 0;
+        refreshAllCachedBounds();
+        lenis?.resize();
+      });
     });
     const mainEl = document.querySelector('main') || document.body;
     if (mainEl) sharedResizeObserver.observe(mainEl);
@@ -267,7 +272,7 @@ export function scrollToHash(hash: string, immediate = false) {
       lenis.resize();
       lenis.scrollTo(target, {
         immediate,
-        duration: immediate ? 0 : 1.2,
+        duration: immediate ? 0 : 1,
         offset: typeof target === 'number' ? 0 : -80,
         onComplete: () => forceRevealInViewport(),
       });

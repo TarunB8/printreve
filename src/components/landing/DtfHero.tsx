@@ -44,7 +44,7 @@ export function DtfHero() {
     const c = dustRef.current;
     if (!c) return;
     const sync = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       c.width = Math.round(c.clientWidth * dpr);
       c.height = Math.round(c.clientHeight * dpr);
     };
@@ -62,7 +62,7 @@ export function DtfHero() {
 
     let seed = 11;
     const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    const motes: Mote[] = Array.from({ length: 140 }, () => ({
+    const motes: Mote[] = Array.from({ length: 64 }, () => ({
       x: rand(),
       y: rand(),
       r: 0.4 + rand() * 1.6,

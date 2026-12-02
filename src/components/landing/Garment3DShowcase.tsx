@@ -57,7 +57,7 @@ export function Garment3DShowcase({
 
     const nearIo = new IntersectionObserver(
       (entries) => setIsNear(entries.some((e) => e.isIntersecting)),
-      { rootMargin: '80px 0px' }
+      { rootMargin: '320px 0px' }
     );
     nearIo.observe(el);
 

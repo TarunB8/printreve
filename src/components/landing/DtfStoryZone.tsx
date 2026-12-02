@@ -62,7 +62,7 @@ export function DtfStoryZone() {
 
     const mountIo = new IntersectionObserver(
       (entries) => setNearViewport(entries.some((e) => e.isIntersecting)),
-      { rootMargin: '60px 0px' }
+      { rootMargin: '350px 0px' }
     );
     mountIo.observe(el);
 
@@ -96,29 +96,35 @@ export function DtfStoryZone() {
     let lastSecs = -1;
 
     const unsub = onFrame((_t, frame) => {
-      const centers = beatRefs.current.map((el) => {
-        if (!el) return 0;
-        const b = getCachedBounds(el);
-        return b.top + b.height * 0.5;
-      });
-      if (centers.length < 2) return;
+      const els = beatRefs.current;
+      const count = els.length;
+      if (count < 2) return;
 
       const viewCenter = frame.scrollY + frame.vh * 0.52;
-      let p = 0;
+      const firstEl = els[0];
+      const lastEl = els[count - 1];
+      const firstB = firstEl ? getCachedBounds(firstEl) : null;
+      const lastB = lastEl ? getCachedBounds(lastEl) : null;
+      const firstC = firstB ? firstB.top + firstB.height * 0.5 : 0;
+      const lastC = lastB ? lastB.top + lastB.height * 0.5 : 0;
 
-      if (viewCenter <= centers[0]) {
+      let p = BEAT_T[0];
+      if (viewCenter <= firstC) {
         p = BEAT_T[0];
-      } else if (viewCenter >= centers[centers.length - 1]) {
+      } else if (viewCenter >= lastC) {
         p = BEAT_T[BEAT_T.length - 1];
       } else {
-        for (let i = 0; i < centers.length - 1; i++) {
-          const c0 = centers[i];
-          const c1 = centers[i + 1];
-          if (viewCenter >= c0 && viewCenter <= c1) {
-            const local = clamp((viewCenter - c0) / Math.max(1, c1 - c0));
+        let prevC = firstC;
+        for (let i = 0; i < count - 1; i++) {
+          const nextEl = els[i + 1];
+          const nextB = nextEl ? getCachedBounds(nextEl) : null;
+          const nextC = nextB ? nextB.top + nextB.height * 0.5 : prevC;
+          if (viewCenter >= prevC && viewCenter <= nextC) {
+            const local = clamp((viewCenter - prevC) / Math.max(1, nextC - prevC));
             p = BEAT_T[i] + (BEAT_T[i + 1] - BEAT_T[i]) * local;
             break;
           }
+          prevC = nextC;
         }
       }
 
