@@ -33,12 +33,12 @@ export function CinematicMotion() {
     });
   }, [reduced]);
 
-  // 2. Threshold 0.2 reveals for word-split headings, eyebrows, staggered rows, rings, and seams
+  // 2. Fails-visible reveals (threshold: 0, rootMargin: -8%) for headings, eyebrows, rows, rings, seams
   useEffect(() => {
-    const targets = document.querySelectorAll<HTMLElement>(
-      '[data-word-heading], [data-eyebrow-reveal], [data-stagger-row], .ring-group, .seam-wipe'
-    );
+    const selector = '[data-word-heading], [data-eyebrow-reveal], [data-stagger-row], .ring-group, .seam-wipe';
+    const targets = document.querySelectorAll<HTMLElement>(selector);
     if (reduced) {
+      document.documentElement.classList.remove('motion-ok');
       targets.forEach((el) => el.classList.add('is-in'));
       return;
     }
@@ -63,6 +63,15 @@ export function CinematicMotion() {
       });
     });
 
+    // Reveal initial-fold elements BEFORE enabling CSS hide-before-reveal
+    const vh = window.innerHeight;
+    targets.forEach((t) => {
+      if (t.getBoundingClientRect().top <= vh * 0.92) {
+        t.classList.add('is-in');
+      }
+    });
+    document.documentElement.classList.add('motion-ok');
+
     const io = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -71,10 +80,12 @@ export function CinematicMotion() {
           io.unobserve(entry.target);
         });
       },
-      { threshold: 0.2 }
+      { threshold: 0, rootMargin: '0px 0px -8% 0px' }
     );
 
-    targets.forEach((t) => io.observe(t));
+    targets.forEach((t) => {
+      if (!t.classList.contains('is-in')) io.observe(t);
+    });
     return () => io.disconnect();
   }, [reduced]);
 

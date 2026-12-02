@@ -6,6 +6,7 @@ import { GarmentModelInstance, GarmentType } from '@/components/studio/garments/
 import { loadGarmentModel } from '@/components/studio/garments/ModelLoader';
 import { renderUVTexture, TextItem } from '@/components/studio/utils/textureGenerator';
 import { BrandLoader } from '@/components/ui/BrandLoader';
+import { Cap, Hoodie, Tee } from './Garments';
 import { registerPerfRenderer } from '@/lib/perfTelemetry';
 
 let showcaseSeq = 0;
@@ -32,6 +33,7 @@ export function Garment3DShowcase({
   const mountRef = useRef<HTMLDivElement>(null);
   const [isVisible, setIsVisible] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [contextLost, setContextLost] = useState(false);
 
   useEffect(() => {
     const el = mountRef.current;
@@ -58,8 +60,24 @@ export function Garment3DShowcase({
     const camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 100);
     camera.position.set(0, 0, garmentType === 'caps' ? 2.15 : 2.75);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    } catch {
+      setContextLost(true);
+      setIsLoading(false);
+      return;
+    }
     const unregisterPerf = registerPerfRenderer(`showcase-${garmentType}-${++showcaseSeq}`, renderer);
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      setContextLost(true);
+    };
+    const onContextRestored = () => {
+      setContextLost(false);
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(w, h);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -211,14 +229,27 @@ export function Garment3DShowcase({
       if (renderer.domElement.parentElement) {
         renderer.domElement.parentElement.removeChild(renderer.domElement);
       }
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       unregisterPerf();
       renderer.dispose();
     };
   }, [isVisible, garmentType, colorHex, labelText, textColor, autoRotate, initialYaw]);
 
+  const poster = (
+    <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
+      <div className="w-[74%] max-w-[260px]">
+        {garmentType === 't-shirts' && <Tee color={colorHex} />}
+        {garmentType === 'hoodies' && <Hoodie color={colorHex} />}
+        {garmentType === 'caps' && <Cap color={colorHex} />}
+      </div>
+    </div>
+  );
+
   return (
     <div className={`relative ${className}`}>
-      {isLoading && (
+      {(!isVisible || contextLost) && poster}
+      {isVisible && !contextLost && isLoading && (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
           <BrandLoader compact dark message="Loading 3D..." />
         </div>

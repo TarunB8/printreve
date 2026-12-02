@@ -35,7 +35,7 @@ export default function DtfLandingClient() {
   return (
     <div
       ref={rootRef}
-      className="w-full bg-[var(--page-bg)] text-[var(--ink-primary)] selection:bg-[var(--brand-accent)] selection:text-[var(--accent-fg)] transition-colors"
+      className="w-full overflow-x-clip bg-[var(--page-bg)] text-[var(--ink-primary)] selection:bg-[var(--brand-accent)] selection:text-[var(--accent-fg)] transition-colors"
     >
       <CinematicMotion />
       {showPerf && <LazyPerfOverlay />}

@@ -1,21 +1,31 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { useReducedMotion } from './useReducedMotion';
+import { forceRevealInViewport } from '@/lib/scroll';
 
 /**
- * Watches every `[data-reveal]` element inside the returned ref's element and
- * adds `.is-in` the first time each one is seen.
- *
- * Each section owns its own observer (rather than one page-level query at
- * mount) so elements that mount later — or re-mount on hot reload — are
- * never left stuck in their hidden state.
+ * Watches `[data-reveal]` inside the container with threshold: 0 and marks
+ * elements `.is-in`. Above/initial-fold elements are marked immediately before
+ * enabling `html.motion-ok` so content never defaults to invisible.
  */
 export function useReveals<T extends HTMLElement>() {
   const ref = useRef<T>(null);
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     const root = ref.current;
     if (!root) return;
+
+    if (reduced) {
+      document.documentElement.classList.remove('motion-ok');
+      root.querySelectorAll<HTMLElement>('[data-reveal]').forEach((el) => el.classList.add('is-in'));
+      return;
+    }
+
+    // Mark everything currently above or inside the fold BEFORE enabling motion-ok
+    forceRevealInViewport(root, -Math.round(window.innerHeight * 0.08));
+    document.documentElement.classList.add('motion-ok');
 
     const io = new IntersectionObserver(
       (entries) => {
@@ -25,14 +35,15 @@ export function useReveals<T extends HTMLElement>() {
           io.unobserve(entry.target);
         });
       },
-      { rootMargin: '0px 0px -10% 0px' },
+      { threshold: 0, rootMargin: '0px 0px -8% 0px' },
     );
 
-    const watch = () =>
+    const watch = () => {
+      forceRevealInViewport(root, 40);
       root.querySelectorAll('[data-reveal]:not(.is-in)').forEach((el) => io.observe(el));
+    };
     watch();
 
-    // Pick up anything React adds later.
     const mo = new MutationObserver(watch);
     mo.observe(root, { childList: true, subtree: true });
 
@@ -40,7 +51,7 @@ export function useReveals<T extends HTMLElement>() {
       mo.disconnect();
       io.disconnect();
     };
-  }, []);
+  }, [reduced]);
 
   return ref;
 }

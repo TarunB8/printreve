@@ -8,8 +8,8 @@ import { onFrame } from '@/lib/scroll';
 import { HeroCmykArtwork } from './Garments';
 import { Garment3DShowcase } from './Garment3DShowcase';
 
-const STAGE_VH = 260;
-type LayerName = 'backdrop' | 'glow' | 'garment' | 'artwork' | 'film' | 'apron';
+const STAGE_VH = 215;
+type LayerName = 'backdrop' | 'glow' | 'garment' | 'artwork' | 'film';
 type Mote = { x: number; y: number; r: number; s: number; a: number };
 
 export function DtfHero() {
@@ -114,7 +114,7 @@ export function DtfHero() {
       if (Math.abs(p - lastP) < 0.00005) return;
       lastP = p;
 
-      const exit = range(p, 0.7, 1);
+      const exit = range(p, 0.78, 1);
       const rise = easeOutCubic(range(p, 0.04, 0.5));
 
       // Veil clears upward (0.00 - 0.18)
@@ -153,8 +153,10 @@ export function DtfHero() {
       const peel = easeOutCubic(range(p, 0.5, 0.7));
       setLayer('film', garmentY - peel * 110, garmentScale, (1 - peel) * 0.95, -peel * 4);
 
-      // Apron rises at exit (0.70 - 1.00)
-      setLayer('apron', lerp(100, 0, easeOutCubic(exit)), 1, 1);
+      // Gentle tail fade as DtfIntro overlaps ~20svh into view (no blank apron wall)
+      if (layerRefs.current.backdrop) {
+        layerRefs.current.backdrop.style.opacity = String(1 - exit * 0.65);
+      }
 
       // Title resolves 0.08 - 0.24, yields 0.50 - 0.60
       const tIn = easeOutCubic(range(p, 0.08, 0.24));
@@ -345,15 +347,6 @@ export function DtfHero() {
           ref={dustRef}
           className="absolute inset-0 z-30 w-full h-full pointer-events-none"
           aria-hidden="true"
-        />
-
-        {/* 9. Exit ground apron */}
-        <div
-          ref={(el) => {
-            if (el) layerRefs.current.apron = el;
-          }}
-          className="absolute inset-x-0 bottom-0 h-[100svh] z-40 bg-[var(--page-bg)] pointer-events-none will-change-transform"
-          style={{ transform: 'translate3d(0, 100vh, 0)' }}
         />
       </div>
     </section>

@@ -10,6 +10,11 @@ import type { DtfGarment, DtfPrintSide, DtfSceneRef } from './DtfScene';
 
 const LazyDtfScene = dynamic(() => import('./DtfScene'), {
   ssr: false,
+  loading: () => (
+    <div className="w-full h-full min-h-[420px] sm:min-h-[500px] flex items-center justify-center font-mono text-xs uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+      Loading 3D Studio Preview…
+    </div>
+  ),
 });
 
 const SWATCHES = [

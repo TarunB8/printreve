@@ -6,6 +6,7 @@ import { GarmentModelInstance, GarmentType } from '@/components/studio/garments/
 import { loadGarmentModel } from '@/components/studio/garments/ModelLoader';
 import { ArtworkItem, TextItem, renderUVTexture } from '@/components/studio/utils/textureGenerator';
 import { BrandLoader } from '@/components/ui/BrandLoader';
+import { Cap, Hoodie, Tee } from './Garments';
 import { registerPerfRenderer } from '@/lib/perfTelemetry';
 
 export type DtfGarment = 'tee' | 'hoodie' | 'cap';
@@ -46,6 +47,7 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
     colorHexRef.current = colorHex;
 
     const [isLoading, setIsLoading] = useState(true);
+    const [contextLost, setContextLost] = useState(false);
     const studioGarment = mapGarmentType(garment);
 
     useImperativeHandle(ref, () => ({
@@ -72,12 +74,28 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
       camera.position.set(0, 0, studioGarment === 'caps' ? 2.2 : 2.85);
       cameraRef.current = camera;
 
-      const renderer = new THREE.WebGLRenderer({
-        antialias: true,
-        alpha: true,
-        preserveDrawingBuffer: true,
-      });
+      let renderer: THREE.WebGLRenderer;
+      try {
+        renderer = new THREE.WebGLRenderer({
+          antialias: true,
+          alpha: true,
+          preserveDrawingBuffer: true,
+        });
+      } catch {
+        setContextLost(true);
+        setIsLoading(false);
+        return;
+      }
       const unregisterPerf = registerPerfRenderer('studio-preview', renderer);
+      const onContextLost = (e: Event) => {
+        e.preventDefault();
+        setContextLost(true);
+      };
+      const onContextRestored = () => {
+        setContextLost(false);
+      };
+      renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+      renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(w, h);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -142,6 +160,8 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
         if (renderer.domElement.parentElement) {
           renderer.domElement.parentElement.removeChild(renderer.domElement);
         }
+        renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+        renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
         unregisterPerf();
         renderer.dispose();
       };
@@ -311,7 +331,16 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
 
     return (
       <div className="relative w-full h-full">
-        {isLoading && (
+        {contextLost && (
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-8">
+            <div className="w-[65%] max-w-[280px]">
+              {garment === 'tee' && <Tee color={colorHex} />}
+              {garment === 'hoodie' && <Hoodie color={colorHex} />}
+              {garment === 'cap' && <Cap color={colorHex} />}
+            </div>
+          </div>
+        )}
+        {!contextLost && isLoading && (
           <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-ink/80 backdrop-blur-md">
             <BrandLoader compact dark message={`Loading 3D ${garment}...`} />
           </div>

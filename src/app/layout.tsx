@@ -24,7 +24,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="scroll-smooth" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
       <body className="antialiased min-h-screen flex flex-col bg-[var(--page-bg)] text-[var(--ink-primary)] font-sans selection:bg-[var(--brand-accent)] selection:text-[var(--accent-fg)]">
         <ThemeProvider>
           <AuthProvider>

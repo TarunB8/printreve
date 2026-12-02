@@ -39,6 +39,11 @@ export default function ProcessStage({
       return;
     }
     const unregisterPerf = registerPerfRenderer('process-stage', renderer);
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      onWebGLError?.();
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
 
     const maxDpr = isMobile ? 1.25 : 1.5;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
@@ -84,6 +89,7 @@ export default function ProcessStage({
       if (renderer.domElement.parentElement) {
         renderer.domElement.parentElement.removeChild(renderer.domElement);
       }
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       unregisterPerf();
       renderer.dispose();
     };

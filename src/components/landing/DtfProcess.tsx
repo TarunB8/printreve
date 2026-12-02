@@ -9,6 +9,11 @@ import { onFrame, scrollToHash } from '@/lib/scroll';
 
 const LazyProcessStage = dynamic(() => import('./process/ProcessStage'), {
   ssr: false,
+  loading: () => (
+    <div className="w-full h-full min-h-[380px] flex items-center justify-center bg-[#06070a] text-[#e9edf5]/60 font-mono text-xs uppercase tracking-[0.16em]">
+      Preparing 3D DTF stage…
+    </div>
+  ),
 });
 
 const SECTION_VH = 480;
@@ -200,7 +205,7 @@ export function DtfProcess() {
           /* CINEMATIC 3D STAGE + SLIM PROGRESS RAIL */
           <div className="mt-4 flex flex-1 min-h-0 flex-col justify-between gap-3">
             {/* Dark Studio Stage Card */}
-            <div className="relative w-full h-[54svh] lg:h-[64svh] rounded-2xl border border-white/15 bg-[#06070a] overflow-hidden shadow-2xl">
+            <div className="relative w-full min-h-[380px] h-[54svh] lg:h-[64svh] rounded-2xl border border-white/15 bg-[#06070a] overflow-hidden shadow-2xl">
               {showCinematic3D && (
                 <LazyProcessStage
                   progressRef={progressRef}
