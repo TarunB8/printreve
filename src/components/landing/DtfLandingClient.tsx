@@ -5,13 +5,11 @@ import dynamic from 'next/dynamic';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useReveals } from '@/hooks/useReveals';
 import { startScroll } from '@/lib/scroll';
+import { AmbientBackdrop } from './AmbientBackdrop';
 import { DtfHero } from './DtfHero';
-import { DtfIntro } from './DtfIntro';
 import { DtfProductReel } from './DtfProductReel';
-import { DtfProcess } from './DtfProcess';
-import { DtfWhyDtf } from './DtfWhyDtf';
+import { DtfStoryZone } from './DtfStoryZone';
 import { DtfStudioSection } from './DtfStudioSection';
-import { DtfOrders } from './DtfOrders';
 import { DtfVoices } from './DtfVoices';
 import { DtfFaq } from './DtfFaq';
 import { DtfContact } from './DtfContact';
@@ -35,20 +33,20 @@ export default function DtfLandingClient() {
   return (
     <div
       ref={rootRef}
-      className="w-full overflow-x-clip bg-[var(--page-bg)] text-[var(--ink-primary)] selection:bg-[var(--brand-accent)] selection:text-[var(--accent-fg)] transition-colors"
+      className="relative w-full overflow-x-clip bg-[var(--page-bg)] text-[var(--ink-primary)] selection:bg-[var(--brand-accent)] selection:text-[var(--accent-fg)] transition-colors"
     >
+      <AmbientBackdrop />
       <CinematicMotion />
       {showPerf && <LazyPerfOverlay />}
-      <DtfHero />
-      <DtfIntro />
-      <DtfProductReel />
-      <DtfProcess />
-      <DtfWhyDtf />
-      <DtfStudioSection />
-      <DtfOrders />
-      <DtfVoices />
-      <DtfFaq />
-      <DtfContact />
+      <div className="relative z-10">
+        <DtfHero />
+        <DtfProductReel />
+        <DtfStoryZone />
+        <DtfStudioSection />
+        <DtfVoices />
+        <DtfFaq />
+        <DtfContact />
+      </div>
       <DtfWhatsAppButton />
     </div>
   );

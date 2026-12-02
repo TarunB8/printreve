@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { brand, contact } from '@/content/dtfLanding';
+import { brand, contact, getChapterLabel } from '@/content/dtfLanding';
 import { buildWhatsAppUrl } from '@/lib/whatsapp';
 
 export function DtfContact() {
@@ -28,17 +28,17 @@ export function DtfContact() {
     <section
       id="contact"
       aria-labelledby="contact-title"
-      className="relative bg-[var(--page-bg)] py-20 md:py-28 px-4 sm:px-6 md:px-[6vw] border-t border-[var(--hair)]"
+      className="relative bg-[var(--page-bg)]/84 py-20 md:py-28 px-4 sm:px-6 md:px-[6vw] border-t border-[var(--hair)]"
     >
       <div className="max-w-[1160px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
         {/* Left */}
         <div className="lg:col-span-6 space-y-6">
-          <div className="flex items-center gap-3">
+          <div className="heading-scanline pb-1 flex items-center gap-3">
             <p data-eyebrow-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
               {contact.eyebrow}
             </p>
             <span aria-hidden="true" className="font-mono text-[11px] tracking-[0.18em] text-[var(--ink-muted)]/70">
-              10 / 10
+              {getChapterLabel('contact')}
             </span>
           </div>
           <h2 id="contact-title" data-word-heading className="font-michroma text-dtf-display text-[var(--ink-primary)]">

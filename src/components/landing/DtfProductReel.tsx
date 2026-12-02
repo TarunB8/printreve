@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { intro, range } from '@/content/dtfLanding';
+import { getChapterLabel, intro, range } from '@/content/dtfLanding';
 import { clamp, lerp, pinProgressAt, range as mapRange } from '@/lib/math';
 import { getCachedBounds, onFrame, registerBounds } from '@/lib/scroll';
 import { SoonShape } from './Garments';
@@ -267,17 +267,20 @@ export function DtfProductReel() {
       ref={rootRef}
       id="range"
       aria-labelledby="range-title"
-      className="relative bg-[var(--page-bg)] border-t border-[var(--hair)]"
-      style={{ height: `${SECTION_VH}svh` }}
+      className="relative -mt-[16svh] bg-transparent border-t border-[var(--hair)]"
+      style={{
+        height: `${SECTION_VH}svh`,
+        background: 'linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--page-bg) 88%, transparent) 12%, color-mix(in srgb, var(--page-bg) 88%, transparent) 100%)',
+      }}
     >
       <div className="sticky top-0 flex h-screen-s flex-col justify-center overflow-hidden pt-20 md:flex-row md:items-center md:pt-0">
-        <div className="relative z-20 shrink-0 bg-[var(--page-bg)] px-4 sm:px-6 md:w-[34vw] md:pl-[6vw] md:pr-8">
-          <div className="flex items-center justify-between gap-3">
+        <div className="relative z-20 shrink-0 bg-[var(--surface-bg)]/90 rounded-r-2xl px-4 py-4 sm:px-6 md:w-[34vw] md:pl-[6vw] md:pr-8">
+          <div className="heading-scanline pb-1 flex items-center justify-between gap-3">
             <p className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase" data-reveal>
               {intro.eyebrow}
             </p>
             <span aria-hidden="true" className="font-mono text-[11px] tracking-[0.18em] text-[var(--ink-muted)]/70">
-              03 / 10
+              {getChapterLabel('range')}
             </span>
           </div>
           <h2 id="range-title" className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)]" data-reveal>

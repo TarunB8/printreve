@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { studio } from '@/content/dtfLanding';
+import { getChapterLabel, studio } from '@/content/dtfLanding';
 import { acquireWebGLSlot, canAcquireWebGLSlot, releaseWebGLSlot, subscribeSlotChange } from '@/lib/webglBudget';
 import { buildWhatsAppUrl } from '@/lib/whatsapp';
 import { Cap, Hoodie, Tee } from './Garments';
@@ -175,17 +175,17 @@ export function DtfStudioSection() {
       ref={sectionRef}
       id="studio"
       aria-labelledby="studio-title"
-      className="relative bg-[var(--page-bg)] py-20 md:py-28 px-4 sm:px-6 md:px-[6vw] border-t border-[var(--hair)]"
+      className="relative bg-[var(--page-bg)]/84 py-20 md:py-28 px-4 sm:px-6 md:px-[6vw] border-t border-[var(--hair)] contain-layout"
     >
       <div className="max-w-[1200px] mx-auto">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
           <div>
-            <div className="flex items-center gap-3">
+            <div className="heading-scanline pb-1 flex items-center gap-3">
               <p data-eyebrow-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
                 {studio.eyebrow}
               </p>
               <span aria-hidden="true" className="font-mono text-[11px] tracking-[0.18em] text-[var(--ink-muted)]/70">
-                06 / 10
+                {getChapterLabel('studio')}
               </span>
             </div>
             <h2 id="studio-title" data-word-heading className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)]">

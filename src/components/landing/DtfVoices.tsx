@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { voices } from '@/content/dtfLanding';
+import { getChapterLabel, voices } from '@/content/dtfLanding';
 
 export function DtfVoices() {
   const sectionRef = useRef<HTMLElement>(null);
@@ -46,15 +46,15 @@ export function DtfVoices() {
   return (
     <section
       ref={sectionRef}
-      className="relative bg-[var(--page-bg)] py-20 md:py-28 px-4 sm:px-6 md:px-[6vw] border-t border-[var(--hair)]"
+      className="relative bg-[var(--page-bg)]/84 py-20 md:py-28 px-4 sm:px-6 md:px-[6vw] border-t border-[var(--hair)]"
     >
       <div className="max-w-[1160px] mx-auto">
-        <div className="flex items-center justify-between gap-4">
+        <div className="heading-scanline pb-1 flex items-center justify-between gap-4">
           <p data-eyebrow-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
             {voices.eyebrow}
           </p>
           <span aria-hidden="true" className="font-mono text-[11px] tracking-[0.18em] text-[var(--ink-muted)]/70">
-            08 / 10
+            {getChapterLabel('voices')}
           </span>
         </div>
         <h2 data-word-heading className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)] mb-12">

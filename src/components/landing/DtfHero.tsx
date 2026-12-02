@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { hero } from '@/content/dtfLanding';
+import { getChapterLabel, hero } from '@/content/dtfLanding';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { clamp, easeOutCubic, lerp, pinProgressAt, range } from '@/lib/math';
 import { getCachedBounds, onFrame, registerBounds } from '@/lib/scroll';
@@ -337,7 +337,7 @@ export function DtfHero() {
           </div>
           <div className="flex justify-between items-end gap-4">
             <span>{hero.site}</span>
-            <span aria-hidden="true" className="text-[var(--ink-muted)]/60">01 / 10</span>
+            <span aria-hidden="true" className="text-[var(--ink-muted)]/60">{getChapterLabel('top')}</span>
             <span className="text-[var(--brand-accent)] font-semibold">Scroll ↓</span>
           </div>
         </div>

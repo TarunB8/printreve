@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { faq } from '@/content/dtfLanding';
+import { faq, getChapterLabel } from '@/content/dtfLanding';
 
 export function DtfFaq() {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
@@ -10,15 +10,15 @@ export function DtfFaq() {
     <section
       id="faq"
       aria-labelledby="faq-title"
-      className="relative bg-[var(--page-bg)] py-20 md:py-28 px-4 sm:px-6 md:px-[6vw] border-t border-[var(--hair)]"
+      className="relative bg-[var(--page-bg)]/84 py-20 md:py-28 px-4 sm:px-6 md:px-[6vw] border-t border-[var(--hair)]"
     >
       <div className="max-w-[880px] mx-auto">
-        <div className="flex items-center justify-between gap-4">
+        <div className="heading-scanline pb-1 flex items-center justify-between gap-4">
           <p data-eyebrow-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
             {faq.eyebrow}
           </p>
           <span aria-hidden="true" className="font-mono text-[11px] tracking-[0.18em] text-[var(--ink-muted)]/70">
-            09 / 10
+            {getChapterLabel('faq')}
           </span>
         </div>
         <h2 id="faq-title" data-word-heading className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)] mb-10">

@@ -10,10 +10,30 @@ export const brand = {
 export const nav = [
   { label: 'Range', href: '#range' },
   { label: 'Process', href: '#process' },
+  { label: 'What is DTF', href: '#why-dtf' },
   { label: 'Studio', href: '#studio' },
-  { label: 'Orders', href: '#orders' },
   { label: 'FAQ', href: '#faq' },
 ];
+
+export const LANDING_CHAPTERS = [
+  'top',
+  'range',
+  'process',
+  'why-dtf',
+  'studio',
+  'voices',
+  'faq',
+  'contact',
+] as const;
+
+export type LandingChapterId = (typeof LANDING_CHAPTERS)[number];
+
+export function getChapterLabel(id: LandingChapterId): string {
+  const idx = LANDING_CHAPTERS.indexOf(id);
+  const total = String(LANDING_CHAPTERS.length).padStart(2, '0');
+  const num = String((idx >= 0 ? idx : 0) + 1).padStart(2, '0');
+  return `${num} / ${total}`;
+}
 
 export const hero = {
   title: 'YOUR DESIGN',
@@ -109,13 +129,18 @@ export const why = {
     { term: 'Heat press', def: 'Heat and pressure that transfer the design onto the garment.' },
     { term: 'Peel', def: 'Removing the film after pressing, leaving only the print on the fabric.' },
   ],
-  columns: ['DTF', 'Screen print', 'DTG', 'Vinyl'],
-  rows: [
-    { label: 'Full colour & gradients', cells: ['Yes', 'Cost per colour', 'Yes', 'Limited'] },
-    { label: 'Small runs', cells: ['Ideal', 'Costly', 'Good', 'Good'] },
-    { label: 'Dark garments', cells: ['Vivid', 'Vivid', 'Needs pre-treat', 'Vivid'] },
-    { label: 'Fabric range', cells: ['Cotton, poly, blends', 'Most fabrics', 'Best on cotton', 'Most fabrics'] },
-    { label: 'Feel', cells: ['Soft, flexible', 'Light', 'Softest', 'Plastic-like'] },
+  benefits: [
+    { title: 'Full colour & fine detail', body: 'Sharp gradients, crisp small typography, and photographic prints with a bright white underbase.' },
+    { title: 'One piece or a batch', body: 'Zero setup plates mean single samples and multi-size team runs use the exact same press quality.' },
+    { title: 'Vivid on darks & lights', body: 'Opaque white ink backing keeps colours punching through black, navy, forest and ivory garments.' },
+    { title: 'Cotton, poly & blends', body: 'Bonds cleanly across 100% combed cotton, heavy French terry fleece, polyester and twill caps.' },
+    { title: 'Soft, stretch-friendly', body: 'Cured transfer flexes with the weave without cracking when stretched or washed.' },
+    { title: 'Pre-pressed durability', body: 'Bonded at 160 °C under even pressure so edges stay sealed wear after wear.' },
+  ],
+  goodToKnow: [
+    { label: 'Files', value: 'Transparent PNG at 300 DPI or crisp vector (SVG / PDF / AI).' },
+    { label: 'Typical press', value: 'Around 160 °C for ~15 seconds, cooled and peeled clean.' },
+    { label: 'Care', value: 'Wash cold inside-out with mild detergent; avoid direct iron on the print.' },
   ],
 };
 
@@ -124,39 +149,6 @@ export const studio = {
   heading: 'Design it in 3D. Order directly.',
   body: 'Pick a garment and colour, drop in your artwork or text, then open our full 3D Studio to add to cart and track your order.',
   hint: 'Save designs to your account or place an instant order — our admin team reviews and shares live proofs.',
-};
-
-export const orders = {
-  eyebrow: 'Orders',
-  heading: 'Three ways to order.',
-  note: 'Order online anytime through our 3D Studio & Shop, or request a custom bulk quote.',
-  items: [
-    {
-      name: 'Sample',
-      qty: '1–9 pcs',
-      rings: 1,
-      from: null as number | null,
-      lines: ['See the print on your garment first', '3D Studio mock-up included', 'Direct online checkout'],
-      cta: 'Customise a sample',
-    },
-    {
-      name: 'Small batch',
-      qty: '10–49 pcs',
-      rings: 2,
-      from: null as number | null,
-      featured: true,
-      lines: ['Teams, events and drops', 'Mixed sizes allowed', 'Automatic bulk tier discount'],
-      cta: 'Start a batch in 3D Studio',
-    },
-    {
-      name: 'Bulk',
-      qty: '50+ pcs',
-      rings: 3,
-      from: null as number | null,
-      lines: ['Best per-piece rate', 'Merch, uniforms and brands', 'Admin-reviewed quote & proof'],
-      cta: 'Request bulk quote',
-    },
-  ],
 };
 
 export const voices = {
