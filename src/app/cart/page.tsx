@@ -17,10 +17,12 @@ import {
   AlertCircle,
   HelpCircle,
   Loader2,
+  MapPin,
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { formatINR } from '@/lib/utils';
+import { getAuthHeaders } from '@/lib/supabase';
 
 export default function CartPage() {
   const router = useRouter();
@@ -41,14 +43,21 @@ export default function CartPage() {
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
   const [loadingWallet, setLoadingWallet] = useState(false);
 
+  // Saved Addresses State
+  const [savedAddresses, setSavedAddresses] = useState<any[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<string>('');
+  const [loadingAddresses, setLoadingAddresses] = useState(false);
+
   // Validation State for Handoff
   const [validating, setValidating] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  // Load wallet balance if user is logged in
+  // Load wallet balance & saved addresses if user is logged in
   useEffect(() => {
     if (!user) {
       setWalletBalance(null);
+      setSavedAddresses([]);
+      setSelectedAddressId('');
       return;
     }
 
@@ -67,7 +76,29 @@ export default function CartPage() {
       }
     }
 
+    async function fetchAddresses() {
+      setLoadingAddresses(true);
+      try {
+        const authHeaders = await getAuthHeaders();
+        const res = await fetch('/api/customer/addresses', { headers: authHeaders });
+        const data = await res.json();
+        if (data.success && Array.isArray(data.addresses) && data.addresses.length > 0) {
+          setSavedAddresses(data.addresses);
+          const def = data.addresses.find((a: any) => a.is_default) || data.addresses[0];
+          setSelectedAddressId(def.id);
+        } else {
+          setSavedAddresses([]);
+          setSelectedAddressId('');
+        }
+      } catch (err) {
+        console.warn('Saved addresses load note:', err);
+      } finally {
+        setLoadingAddresses(false);
+      }
+    }
+
     fetchWallet();
+    fetchAddresses();
   }, [user]);
 
   // Proceed to Order Handoff Handler
@@ -100,15 +131,29 @@ export default function CartPage() {
       }
 
       // 2. Submit Order to Supabase Database
+      const selectedSaved = savedAddresses.find((a) => a.id === selectedAddressId) || savedAddresses[0];
+      const resolvedAddress = selectedSaved
+        ? {
+            fullName: selectedSaved.full_name,
+            phone: selectedSaved.phone,
+            street: [selectedSaved.address_line1, selectedSaved.address_line2].filter(Boolean).join(', '),
+            city: selectedSaved.city,
+            state: selectedSaved.state,
+            postalCode: selectedSaved.postal_code,
+            country: selectedSaved.country || 'India',
+          }
+        : profile?.shipping_address || {};
+
+      const authHeaders = await getAuthHeaders();
       const orderRes = await fetch('/api/orders', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({
           customerId: user.id,
-          customerName: profile?.full_name || user.user_metadata?.full_name || 'Valued Customer',
+          customerName: selectedSaved?.full_name || profile?.full_name || user.user_metadata?.full_name || 'Valued Customer',
           customerEmail: user.email,
-          customerPhone: profile?.phone || '',
-          shippingAddress: profile?.shipping_address || {},
+          customerPhone: selectedSaved?.phone || profile?.phone || '',
+          shippingAddress: resolvedAddress,
           items,
           totalAmount: totalAmount,
           paymentMethod: 'partial_cod',
@@ -397,6 +442,55 @@ export default function CartPage() {
                   </div>
                   <p className="text-[11px] text-slate-400">All prices include applicable GST and proofing.</p>
                 </div>
+
+                {user && (
+                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-[#D97745]" />
+                        Delivery Address
+                      </span>
+                      <Link href="/account?tab=addresses" className="text-[11px] font-bold text-[#D97745] hover:underline">
+                        Manage
+                      </Link>
+                    </div>
+                    {loadingAddresses ? (
+                      <p className="text-[11px] text-slate-500">Loading saved addresses...</p>
+                    ) : savedAddresses.length > 0 ? (
+                      <div className="space-y-1.5">
+                        <select
+                          value={selectedAddressId}
+                          onChange={(e) => setSelectedAddressId(e.target.value)}
+                          className="w-full h-9 px-2.5 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-800 focus:outline-none focus:border-[#D97745]"
+                        >
+                          {savedAddresses.map((addr) => (
+                            <option key={addr.id} value={addr.id}>
+                              {addr.is_default ? '★ ' : ''}
+                              {addr.full_name} — {addr.address_line1}, {addr.city} ({addr.postal_code})
+                            </option>
+                          ))}
+                        </select>
+                        {(() => {
+                          const activeAddr = savedAddresses.find((a) => a.id === selectedAddressId) || savedAddresses[0];
+                          return activeAddr ? (
+                            <p className="text-[11px] text-slate-500 leading-relaxed">
+                              {[activeAddr.address_line1, activeAddr.address_line2, activeAddr.city, activeAddr.state, activeAddr.postal_code]
+                                .filter(Boolean)
+                                .join(', ')}
+                            </p>
+                          ) : null;
+                        })()}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-slate-500">
+                        No saved addresses yet.{' '}
+                        <Link href="/account?tab=addresses" className="font-semibold text-[#D97745] hover:underline">
+                          Add one in My Addresses
+                        </Link>
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 <button
                   type="button"

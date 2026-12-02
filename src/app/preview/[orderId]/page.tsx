@@ -7,11 +7,14 @@ import Image from 'next/image';
 import { CheckCircle2, AlertCircle, MessageCircle, ArrowLeft, ShieldCheck, Clock, FileCheck, ExternalLink, Sparkles } from 'lucide-react';
 import { formatINR } from '@/lib/utils';
 import { AdminOrder } from '@/lib/store';
-import { supabase } from '@/lib/supabase';
+import { supabase, getAuthHeaders } from '@/lib/supabase';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function OrderPreviewPage() {
   const params = useParams();
-  const orderId = params?.orderId as string;
+  const rawOrderId = params?.orderId as string;
+  const orderId = decodeURIComponent(rawOrderId || '').replace(/^#/, '').trim();
 
   const [order, setOrder] = useState<AdminOrder | null>(null);
   const [loading, setLoading] = useState(true);
@@ -27,29 +30,44 @@ export default function OrderPreviewPage() {
         return;
       }
       try {
-        // Query Supabase directly
-        const { data, error } = await supabase
-          .from('orders')
-          .select('*')
-          .or(`order_number.eq.${orderId},id.eq.${orderId}`)
-          .single();
+        // 1. Direct Supabase query without invalid UUID casts on order_number strings
+        const q = supabase.from('orders').select('*');
+        const { data, error } = await (UUID_RE.test(orderId)
+          ? q.eq('id', orderId)
+          : q.ilike('order_number', orderId)
+        ).maybeSingle();
 
         if (data && !error) {
           setOrder(data);
           if (data.order_status === 'approved_for_printing' || data.artwork_approval?.approved_by_customer) {
             setApproved(true);
           }
+          return;
+        }
+
+        // 2. Fallback via public orderNumber API & authenticated single-order API
+        const authHeaders = await getAuthHeaders();
+        const apiRes = await fetch(
+          `/api/orders?orderNumber=${encodeURIComponent(orderId)}`,
+          { headers: authHeaders }
+        );
+        const apiData = await apiRes.json();
+        const match =
+          apiData?.orders?.[0] ||
+          null;
+
+        if (match) {
+          setOrder(match);
+          if (match.order_status === 'approved_for_printing' || match.artwork_approval?.approved_by_customer) {
+            setApproved(true);
+          }
         } else {
-          // Fallback via API
-          const res = await fetch('/api/orders');
-          const apiData = await res.json();
-          if (apiData.success && apiData.orders) {
-            const match = apiData.orders.find((o: AdminOrder) => o.id === orderId || o.order_number === orderId);
-            if (match) {
-              setOrder(match);
-              if (match.order_status === 'approved_for_printing' || match.artwork_approval?.approved_by_customer) {
-                setApproved(true);
-              }
+          const singleRes = await fetch(`/api/orders/${encodeURIComponent(orderId)}`, { headers: authHeaders });
+          const singleData = await singleRes.json();
+          if (singleData.success && singleData.order) {
+            setOrder(singleData.order);
+            if (singleData.order.order_status === 'approved_for_printing' || singleData.order.artwork_approval?.approved_by_customer) {
+              setApproved(true);
             }
           }
         }

@@ -162,7 +162,8 @@ export default function CustomerAccountPage() {
       const userEmail = user.email || profile?.email || '';
       const authHeaders = await getAuthHeaders();
 
-      // 1. Fetch Orders
+      // 1. Fetch Orders (direct RLS query + /api/orders fallback & deduplication)
+      const collectedOrders: any[] = [];
       const { data: userOrders, error: ordersErr } = await supabase
         .from('orders')
         .select('*')
@@ -172,10 +173,32 @@ export default function CustomerAccountPage() {
       if (ordersErr) {
         console.warn('Orders fetch note:', ordersErr.message);
       } else if (userOrders) {
-        setOrders(userOrders);
+        collectedOrders.push(...userOrders);
       }
 
-      // 2. Fetch Bulk Quotes
+      if (userEmail) {
+        try {
+          const ordersRes = await fetch(`/api/orders?email=${encodeURIComponent(userEmail)}`, {
+            headers: authHeaders,
+          });
+          if (ordersRes.ok) {
+            const ordersJson = await ordersRes.json();
+            const apiOrders = Array.isArray(ordersJson.orders) ? ordersJson.orders : [];
+            for (const o of apiOrders) {
+              if (!collectedOrders.some((existing) => existing.id === o.id || (existing.order_number && existing.order_number === o.order_number))) {
+                collectedOrders.push(o);
+              }
+            }
+          }
+        } catch (apiErr) {
+          console.warn('Orders API fallback note:', apiErr);
+        }
+      }
+      collectedOrders.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
+      setOrders(collectedOrders);
+
+      // 2. Fetch Bulk Quotes (direct RLS query + /api/bulk-quotes fallback & deduplication)
+      const collectedQuotes: any[] = [];
       const { data: userQuotes, error: quotesErr } = await supabase
         .from('bulk_quotes')
         .select('*')
@@ -185,8 +208,29 @@ export default function CustomerAccountPage() {
       if (quotesErr) {
         console.warn('Bulk quotes fetch note:', quotesErr.message);
       } else if (userQuotes) {
-        setQuotes(userQuotes);
+        collectedQuotes.push(...userQuotes);
       }
+
+      if (userEmail) {
+        try {
+          const quotesRes = await fetch(`/api/bulk-quotes?email=${encodeURIComponent(userEmail)}`, {
+            headers: authHeaders,
+          });
+          if (quotesRes.ok) {
+            const quotesJson = await quotesRes.json();
+            const apiQuotes = Array.isArray(quotesJson.quotes) ? quotesJson.quotes : [];
+            for (const q of apiQuotes) {
+              if (!collectedQuotes.some((existing) => existing.id === q.id)) {
+                collectedQuotes.push(q);
+              }
+            }
+          }
+        } catch (apiErr) {
+          console.warn('Bulk quotes API fallback note:', apiErr);
+        }
+      }
+      collectedQuotes.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
+      setQuotes(collectedQuotes);
 
       // 3. Fetch Addresses API
       const addrRes = await fetch('/api/customer/addresses', { headers: authHeaders });
@@ -553,12 +597,24 @@ export default function CustomerAccountPage() {
     if (!confirm('Convert this accepted quotation into an active PrintReve production order?')) return;
     try {
       const authHeaders = await getAuthHeaders();
+      const defaultSaved = addresses.find((a) => a.is_default) || addresses[0];
+      const resolvedShipping = defaultSaved
+        ? {
+            fullName: defaultSaved.full_name,
+            phone: defaultSaved.phone,
+            street: [defaultSaved.address_line1, defaultSaved.address_line2].filter(Boolean).join(', '),
+            city: defaultSaved.city,
+            state: defaultSaved.state,
+            postalCode: defaultSaved.postal_code,
+            country: defaultSaved.country || 'India',
+          }
+        : profile?.shipping_address || {};
       const res = await fetch(`/api/bulk-quotes/${quoteId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({
           action: 'convert_to_order',
-          shipping_address: profile?.shipping_address || {},
+          shipping_address: resolvedShipping,
         }),
       });
       const data = await res.json();
@@ -1072,7 +1128,16 @@ export default function CustomerAccountPage() {
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {ord.order_number && (
+                              <Link
+                                href={`/preview/${encodeURIComponent(ord.order_number)}`}
+                                className="h-9 px-3.5 rounded-xl bg-white border border-slate-200 hover:border-[#D97745] text-slate-700 hover:text-[#D97745] text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>Print Proof</span>
+                              </Link>
+                            )}
                             <Link
                               href={`/account/orders/${ord.id}`}
                               className="h-9 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-sm"

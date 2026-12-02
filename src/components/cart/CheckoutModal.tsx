@@ -2,12 +2,13 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { X, Check, ArrowRight, ShieldCheck, CreditCard, Banknote, Sparkles, MessageCircle, ExternalLink, AlertCircle } from 'lucide-react';
+import { X, Check, ArrowRight, ShieldCheck, CreditCard, Banknote, Sparkles, MessageCircle, ExternalLink, AlertCircle, MapPin, Plus } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { formatINR } from '@/lib/utils';
 import { OrderSubmission } from '@/types';
 import { ONLINE_PAYMENT_DISCOUNT } from '@/lib/store';
+import { getAuthHeaders } from '@/lib/supabase';
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -34,21 +35,73 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [confirmedOrder, setConfirmedOrder] = useState<any | null>(null);
 
+  const [savedAddresses, setSavedAddresses] = useState<any[]>([]);
+  const [loadingAddresses, setLoadingAddresses] = useState(false);
+  const [selectedAddressId, setSelectedAddressId] = useState<string>('new');
+  const [saveNewAddress, setSaveNewAddress] = useState(true);
+
+  const applySavedAddress = (addr: any) => {
+    const streetCombined = [addr.address_line1, addr.address_line2].filter(Boolean).join(', ');
+    setFormData((prev) => ({
+      ...prev,
+      name: addr.full_name || prev.name,
+      phone: addr.phone || prev.phone,
+      street: streetCombined || prev.street,
+      city: addr.city || prev.city || 'Bengaluru',
+      state: addr.state || prev.state || 'Karnataka',
+      postalCode: addr.postal_code || '',
+    }));
+  };
+
   // Auto pre-fill if authenticated customer
   useEffect(() => {
     if (user || profile) {
       setFormData((prev) => ({
         ...prev,
-        name: profile?.full_name || user?.user_metadata?.full_name || prev.name,
-        email: user?.email || prev.email,
-        phone: profile?.phone || user?.user_metadata?.phone || prev.phone,
-        street: profile?.shipping_address?.street || prev.street,
-        city: profile?.shipping_address?.city || prev.city || 'Bengaluru',
-        state: profile?.shipping_address?.state || prev.state || 'Karnataka',
-        postalCode: profile?.shipping_address?.postalCode || prev.postalCode,
+        name: prev.name || profile?.full_name || user?.user_metadata?.full_name || '',
+        email: prev.email || user?.email || '',
+        phone: prev.phone || profile?.phone || user?.user_metadata?.phone || '',
+        street: prev.street || profile?.shipping_address?.street || '',
+        city: prev.city || profile?.shipping_address?.city || 'Bengaluru',
+        state: prev.state || profile?.shipping_address?.state || 'Karnataka',
+        postalCode: prev.postalCode || profile?.shipping_address?.postalCode || '',
       }));
     }
   }, [user, profile]);
+
+  // Fetch saved addresses from My Addresses when modal opens
+  useEffect(() => {
+    if (!isOpen || !user) return;
+    let active = true;
+
+    async function fetchAddresses() {
+      setLoadingAddresses(true);
+      try {
+        const authHeaders = await getAuthHeaders();
+        const res = await fetch('/api/customer/addresses', { headers: authHeaders });
+        const data = await res.json();
+        if (!active) return;
+        if (data.success && Array.isArray(data.addresses) && data.addresses.length > 0) {
+          setSavedAddresses(data.addresses);
+          const defaultAddr = data.addresses.find((a: any) => a.is_default) || data.addresses[0];
+          setSelectedAddressId(defaultAddr.id);
+          applySavedAddress(defaultAddr);
+        } else {
+          setSavedAddresses([]);
+          setSelectedAddressId('new');
+        }
+      } catch (err) {
+        console.warn('Saved addresses fetch note:', err);
+      } finally {
+        if (active) setLoadingAddresses(false);
+      }
+    }
+
+    fetchAddresses();
+    return () => {
+      active = false;
+    };
+  }, [isOpen, user]);
 
   if (!isOpen) return null;
 
@@ -95,10 +148,35 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     };
 
     try {
+      const authHeaders = user ? await getAuthHeaders() : {};
+
+      // Save new address to My Addresses if requested
+      if (user && selectedAddressId === 'new' && saveNewAddress && formData.street.trim()) {
+        try {
+          await fetch('/api/customer/addresses', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...authHeaders },
+            body: JSON.stringify({
+              full_name: formData.name,
+              phone: formData.phone,
+              address_line1: formData.street,
+              city: formData.city,
+              state: formData.state,
+              postal_code: formData.postalCode,
+              country: 'India',
+              address_type: 'home',
+              is_default: savedAddresses.length === 0,
+            }),
+          });
+        } catch (addrErr) {
+          console.warn('Could not auto-save address:', addrErr);
+        }
+      }
+
       // 1. Submit order to server-side endpoint with price validation & Supabase persistence
       const res = await fetch('/api/orders', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify(payload),
       });
       const data = await res.json();
@@ -308,9 +386,78 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
 
             {/* Customer Contact & Address Form */}
             <div className="space-y-3 pt-2">
-              <label className="text-xs font-semibold text-[#171717] uppercase tracking-wider block">
-                Customer &amp; Delivery Details
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-[#171717] uppercase tracking-wider block">
+                  Customer &amp; Delivery Details
+                </label>
+                {user && (
+                  <Link href="/account?tab=addresses" className="text-[11px] font-semibold text-[#D97745] hover:underline">
+                    Manage My Addresses
+                  </Link>
+                )}
+              </div>
+
+              {user && (loadingAddresses || savedAddresses.length > 0) && (
+                <div className="space-y-2">
+                  <span className="text-[11px] font-semibold text-[rgba(23,23,23,0.6)] flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-[#D97745]" />
+                    {loadingAddresses ? 'Loading saved addresses...' : 'Select a Saved Address'}
+                  </span>
+                  {!loadingAddresses && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {savedAddresses.map((addr) => {
+                        const isSelected = selectedAddressId === addr.id;
+                        return (
+                          <button
+                            key={addr.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedAddressId(addr.id);
+                              applySavedAddress(addr);
+                            }}
+                            className={`text-left p-2.5 rounded-xl border transition-all text-[11px] ${
+                              isSelected
+                                ? 'border-[#D97745] bg-[#D97745]/5 ring-1 ring-[#D97745]/30'
+                                : 'border-[rgba(23,23,23,0.12)] bg-white hover:border-[rgba(23,23,23,0.28)]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1 mb-0.5">
+                              <span className="font-bold text-[#171717] truncate">{addr.full_name}</span>
+                              {addr.is_default && (
+                                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 shrink-0">
+                                  Default
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[rgba(23,23,23,0.65)] line-clamp-1">
+                              {[addr.address_line1, addr.address_line2].filter(Boolean).join(', ')}
+                            </p>
+                            <p className="text-[rgba(23,23,23,0.55)]">
+                              {addr.city}, {addr.state} — {addr.postal_code}
+                            </p>
+                          </button>
+                        );
+                      })}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedAddressId('new');
+                          setFormData((prev) => ({ ...prev, street: '', postalCode: '' }));
+                        }}
+                        className={`text-left p-2.5 rounded-xl border border-dashed transition-all text-[11px] flex items-center gap-2 ${
+                          selectedAddressId === 'new'
+                            ? 'border-[#D97745] bg-[#D97745]/5 text-[#D97745] font-bold'
+                            : 'border-[rgba(23,23,23,0.2)] text-[rgba(23,23,23,0.65)] hover:border-[rgba(23,23,23,0.4)]'
+                        }`}
+                      >
+                        <Plus className="w-3.5 h-3.5 shrink-0" />
+                        <span>Use a New Address</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div>
@@ -413,6 +560,18 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   />
                 </div>
               </div>
+
+              {user && selectedAddressId === 'new' && (
+                <label className="flex items-center gap-2 pt-1 text-[11px] text-[rgba(23,23,23,0.75)] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={saveNewAddress}
+                    onChange={(e) => setSaveNewAddress(e.target.checked)}
+                    className="rounded border-slate-300 text-[#D97745] focus:ring-[#D97745]"
+                  />
+                  <span>Save this address to My Addresses for future orders</span>
+                </label>
+              )}
             </div>
 
             {/* Price Breakdown Summary */}

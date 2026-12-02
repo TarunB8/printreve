@@ -4,12 +4,15 @@ import { canTransitionStatus } from '@/lib/order-lifecycle';
 import { getAuthenticatedUser } from '@/lib/auth-server';
 import { recordAuditLog } from '@/lib/audit-logger';
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = await params;
+    const { id: rawId } = await params;
+    const id = decodeURIComponent(rawId || '').replace(/^#/, '').trim();
     const { searchParams } = new URL(request.url);
     const viewerEmail = searchParams.get('email');
 
@@ -21,11 +24,11 @@ export async function GET(
       return NextResponse.json({ success: false, error: 'Order ID is required' }, { status: 400 });
     }
 
-    const { data: order, error } = await supabase
-      .from('orders')
-      .select('*')
-      .or(`id.eq.${id},order_number.eq.${id}`)
-      .single();
+    const baseQuery = supabase.from('orders').select('*');
+    const { data: order, error } = await (UUID_RE.test(id)
+      ? baseQuery.eq('id', id)
+      : baseQuery.ilike('order_number', id)
+    ).single();
 
     if (error || !order) {
       return NextResponse.json({ success: false, error: 'Order not found' }, { status: 404 });
@@ -77,7 +80,8 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = await params;
+    const { id: rawId } = await params;
+    const id = decodeURIComponent(rawId || '').replace(/^#/, '').trim();
     const body = await request.json();
     const {
       status,
@@ -90,12 +94,12 @@ export async function PATCH(
     const { user, profile } = await getAuthenticatedUser(request);
     const isVerifiedAdmin = profile?.role === 'admin' || profile?.role === 'super_admin';
 
-    // Fetch existing order
-    const { data: existingOrder, error: fetchErr } = await supabase
-      .from('orders')
-      .select('*')
-      .or(`id.eq.${id},order_number.eq.${id}`)
-      .single();
+    // Fetch existing order safely whether UUID or order_number
+    const patchQuery = supabase.from('orders').select('*');
+    const { data: existingOrder, error: fetchErr } = await (UUID_RE.test(id)
+      ? patchQuery.eq('id', id)
+      : patchQuery.ilike('order_number', id)
+    ).single();
 
     if (fetchErr || !existingOrder) {
       return NextResponse.json({ success: false, error: 'Order not found' }, { status: 404 });
