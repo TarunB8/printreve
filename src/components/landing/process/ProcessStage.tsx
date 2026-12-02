@@ -3,6 +3,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { getQualityProfile, subscribeQuality } from '@/lib/adaptiveQuality';
+import { onFrame } from '@/lib/scroll';
 import { acquireWebGLSlot } from '@/lib/webglBudget';
 import { registerPerfRenderer } from '@/lib/perfTelemetry';
 import { createProcessScene, ProcessSceneHandle, ScrubDebugState } from './ProcessScene';
@@ -46,8 +47,9 @@ export default function ProcessStage({ progressRef, isInViewRef, onWebGLError, o
     const container = containerRef.current;
     if (!container) return;
 
+    let evicted = false;
     const releaseSlot = acquireWebGLSlot('landing-process-stage', 4, () => {
-      // Slot evicted cleanly if needed by higher-priority stage
+      evicted = true;
     });
 
     const profile = getQualityProfile();
@@ -200,21 +202,20 @@ export default function ProcessStage({ progressRef, isInViewRef, onWebGLError, o
     }
 
     const startTime = performance.now();
-    let rafId = 0;
     let active = true;
     let lastP = -1;
     let dirty = true;
 
     const renderNow = () => {
-      if (!active || document.hidden || !isInViewRef.current) return;
+      if (!active || evicted || document.hidden || !isInViewRef.current) return;
       const elapsed = (performance.now() - startTime) / 1000;
       const pc = pointerCurrentRef.current;
       const pt = pointerTargetRef.current;
       const dx = pt.x - pc.x;
       const dy = pt.y - pc.y;
       if (Math.abs(dx) > 0.002 || Math.abs(dy) > 0.002) {
-        pc.x += dx * 0.1;
-        pc.y += dy * 0.1;
+        pc.x += dx * 0.12;
+        pc.y += dy * 0.12;
         pointerDirtyRef.current = true;
       } else {
         pointerDirtyRef.current = false;
@@ -224,53 +225,38 @@ export default function ProcessStage({ progressRef, isInViewRef, onWebGLError, o
       dirty = false;
     };
 
-    const tick = () => {
-      rafId = 0;
-      if (!active || document.hidden) return;
+    const unsubFrame = onFrame(() => {
+      if (!active || evicted || document.hidden || !isInViewRef.current) return;
       const p = progressRef.current;
-      const changed = Math.abs(p - lastP) > 0.0004 || pointerDirtyRef.current || dirty;
-      if (isInViewRef.current && changed) {
+      if (Math.abs(p - lastP) > 0.0002 || pointerDirtyRef.current || dirty) {
         renderNow();
       }
-      if (isInViewRef.current && (pointerDirtyRef.current || Math.abs(p - lastP) > 0.0004)) {
-        rafId = requestAnimationFrame(tick);
-      }
-    };
-
-    const schedule = () => {
-      dirty = true;
-      if (!rafId && active) rafId = requestAnimationFrame(tick);
-    };
+    });
 
     const handleResize = () => {
       if (!container) return;
       sceneHandle.resize(container.clientWidth || 800, container.clientHeight || 450);
-      schedule();
+      dirty = true;
+      renderNow();
     };
     const ro = new ResizeObserver(handleResize);
     ro.observe(container);
 
-    // Trigger check whenever scroll progress updates or stage enters view
-    const pollInterval = window.setInterval(() => {
-      if (!active || document.hidden || !isInViewRef.current) return;
-      if (Math.abs(progressRef.current - lastP) > 0.0004 || pointerDirtyRef.current) {
-        schedule();
-      }
-    }, 32);
-
     const onVisibility = () => {
-      if (!document.hidden && isInViewRef.current) schedule();
+      if (!document.hidden && isInViewRef.current) {
+        dirty = true;
+        renderNow();
+      }
     };
     document.addEventListener('visibilitychange', onVisibility);
 
     // Initial render
-    schedule();
+    renderNow();
 
     return () => {
       active = false;
-      window.clearInterval(pollInterval);
+      unsubFrame();
       document.removeEventListener('visibilitychange', onVisibility);
-      if (rafId) cancelAnimationFrame(rafId);
       ro.disconnect();
       unsubQuality();
       try {

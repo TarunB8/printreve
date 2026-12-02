@@ -65,7 +65,7 @@ export function DtfStudioSection() {
     if (!el) return;
 
     const tryMount = () => {
-      if (isNearRef.current && canAcquireWebGLSlot('landing-studio-preview', 3)) {
+      if (isNearRef.current && canAcquireWebGLSlot('landing-studio-preview', 5)) {
         setShouldMount3D(true);
       }
     };
@@ -81,7 +81,7 @@ export function DtfStudioSection() {
           tryMount();
         }
       },
-      { rootMargin: '240px 0px' }
+      { rootMargin: '450px 0px' }
     );
     nearIo.observe(el);
 
@@ -103,7 +103,7 @@ export function DtfStudioSection() {
 
   useEffect(() => {
     if (!shouldMount3D) return;
-    return acquireWebGLSlot('landing-studio-preview', 3, () => setShouldMount3D(false));
+    return acquireWebGLSlot('landing-studio-preview', 5, () => setShouldMount3D(false));
   }, [shouldMount3D]);
 
   useEffect(() => {
@@ -175,7 +175,8 @@ export function DtfStudioSection() {
       ref={sectionRef}
       id="studio"
       aria-labelledby="studio-title"
-      className="relative bg-[var(--page-bg)]/84 py-20 md:py-28 px-4 sm:px-6 md:px-[6vw] border-t border-[var(--hair)] contain-layout"
+      className="relative z-20 py-20 md:py-28 px-4 sm:px-6 md:px-[6vw] border-t border-[var(--hair)]"
+      style={{ backgroundColor: 'var(--page-bg)' }}
     >
       <div className="max-w-[1200px] mx-auto">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
@@ -206,30 +207,36 @@ export function DtfStudioSection() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
           {/* 3D Viewport */}
           <div className="lg:col-span-7 relative min-h-[420px] sm:min-h-[500px] rounded-2xl glass-dark-card overflow-hidden">
-            {shouldMount3D ? (
-              <LazyDtfScene
-                ref={sceneRef}
-                garment={garment}
-                colorHex={color.hex}
-                side={side}
-                artworkUrl={artworkUrl}
-                textOverlay={textOverlay}
-                sizePct={sizePct}
-                posX={posX}
-                posY={posY}
-                showGuide={showGuide}
-                isInView={isInView}
-                onSnapshot={(url) => setSnapshotUrl(url)}
-              />
-            ) : snapshotUrl ? (
-              <div className="w-full h-full flex items-center justify-center">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={snapshotUrl} alt="" className="w-full h-full object-contain" />
+            {/* Persistent 2D / snapshot layer underneath prevents any flash while WebGL mounts */}
+            <div className="absolute inset-0 pointer-events-none">
+              {snapshotUrl ? (
+                <div className="w-full h-full flex items-center justify-center">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={snapshotUrl} alt="" className="w-full h-full object-contain" />
+                </div>
+              ) : (
+                Fallback2D
+              )}
+            </div>
+            {shouldMount3D && (
+              <div className="relative z-10 w-full h-full min-h-[420px] sm:min-h-[500px]">
+                <LazyDtfScene
+                  ref={sceneRef}
+                  garment={garment}
+                  colorHex={color.hex}
+                  side={side}
+                  artworkUrl={artworkUrl}
+                  textOverlay={textOverlay}
+                  sizePct={sizePct}
+                  posX={posX}
+                  posY={posY}
+                  showGuide={showGuide}
+                  isInView={isInView}
+                  onSnapshot={(url) => setSnapshotUrl(url)}
+                />
               </div>
-            ) : (
-              Fallback2D
             )}
-            <span className="pointer-events-none absolute bottom-3 left-4 font-mono text-[10px] tracking-[0.14em] text-[var(--ink-muted)] uppercase">
+            <span className="pointer-events-none z-20 absolute bottom-3 left-4 font-mono text-[10px] tracking-[0.14em] text-[var(--ink-muted)] uppercase">
               Drag to orbit 3D · Scroll page freely
             </span>
           </div>
