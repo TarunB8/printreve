@@ -27,7 +27,7 @@ importers:
         specifier: ^0.475.0
         version: 0.475.0(react@19.3.1)
       next:
-        specifier: 16.4.6
+        specifier: ^16.4.6
         version: 16.4.6(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ^19.0.0
