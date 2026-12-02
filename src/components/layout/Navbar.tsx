@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useLayoutEffect, useState } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ShoppingBag, User, Menu, X, Sun, Moon } from 'lucide-react';
+import { ShoppingBag, User, Menu, X } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import AuthModal from '@/components/auth/AuthModal';
@@ -14,26 +14,6 @@ export default function Navbar() {
   const { user, profile, isAuthModalOpen, closeAuthModal } = useAuth();
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [themeMode, setThemeMode] = useState<'light' | 'dark'>('light');
-
-  useLayoutEffect(() => {
-    const saved = localStorage.getItem('printreve-theme');
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const initial = saved === 'dark' || saved === 'light' ? saved : prefersDark ? 'dark' : 'light';
-    setThemeMode(initial);
-    document.documentElement.setAttribute('data-theme', initial);
-  }, []);
-
-  const toggleTheme = () => {
-    const next = themeMode === 'dark' ? 'light' : 'dark';
-    setThemeMode(next);
-    document.documentElement.setAttribute('data-theme', next);
-    try {
-      localStorage.setItem('printreve-theme', next);
-    } catch {
-      // The theme still applies for this session when storage is unavailable.
-    }
-  };
 
   const isLanding = pathname === '/';
 
@@ -112,28 +92,8 @@ export default function Navbar() {
             })}
           </nav>
 
-          {/* Right: Theme Toggle, Account / Login & Cart */}
+          {/* Right: Account / Login & Cart */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={`Switch to ${themeMode === 'dark' ? 'light' : 'dark'} mode`}
-              title={`Switch to ${themeMode === 'dark' ? 'light' : 'dark'} mode`}
-              className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl border border-[var(--hair)] bg-[var(--surface-bg)]/80 text-[var(--ink-primary)] hover:border-[var(--brand-accent)] flex items-center gap-1.5 text-[12px] font-medium transition-colors cursor-pointer"
-            >
-              {themeMode === 'dark' ? (
-                <>
-                  <Sun className="w-4 h-4 text-[#ffd23d]" />
-                  <span className="hidden md:inline">Light</span>
-                </>
-              ) : (
-                <>
-                  <Moon className="w-4 h-4 text-[var(--ink-primary)]" />
-                  <span className="hidden md:inline">Dark</span>
-                </>
-              )}
-            </button>
-
             <Link
               href={user ? '/account' : '/login'}
               className={`hidden sm:inline-flex h-10 px-4 rounded-xl items-center gap-2 text-[13px] font-medium border transition-colors ${
@@ -192,7 +152,7 @@ export default function Navbar() {
               );
             })}
 
-            <div className="pt-2 border-t border-[var(--hair)] flex items-center justify-between">
+            <div className="pt-2 border-t border-[var(--hair)]">
               <Link
                 href={user ? '/account' : '/login'}
                 onClick={() => setMobileMenuOpen(false)}
@@ -201,14 +161,6 @@ export default function Navbar() {
                 <User className="w-4 h-4" />
                 <span>{user ? 'My Account' : 'Login'}</span>
               </Link>
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="px-3 py-1.5 rounded-lg border border-[var(--hair)] text-xs font-medium flex items-center gap-1.5"
-              >
-                {themeMode === 'dark' ? <Sun className="w-3.5 h-3.5 text-[#ffd23d]" /> : <Moon className="w-3.5 h-3.5" />}
-                <span>{themeMode === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
-              </button>
             </div>
           </div>
         )}

@@ -62,6 +62,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      data-theme="dark"
       className={`${poppins.variable} ${manrope.variable} ${michroma.variable} ${ibmMono.variable} ${playfair.variable}`}
       suppressHydrationWarning
     >

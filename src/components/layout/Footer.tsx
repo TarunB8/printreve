@@ -13,7 +13,11 @@ export default function Footer() {
   }
 
   return (
-    <footer id="about" className="relative z-10 w-full bg-[var(--surface-bg)]/92 border-t border-[var(--hair)] pt-14 pb-10 text-[var(--ink-primary)]">
+    <footer
+      id="about"
+      className="relative z-20 w-full border-t border-[var(--hair)] pt-14 pb-10 text-[var(--ink-primary)]"
+      style={{ backgroundColor: 'color-mix(in srgb, var(--surface-bg) 95%, transparent)' }}
+    >
       <div className="max-w-[1240px] mx-auto px-6 grid grid-cols-1 md:grid-cols-12 gap-10">
         {/* Brand & Short Description */}
         <div className="md:col-span-5 space-y-4">

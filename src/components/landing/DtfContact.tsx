@@ -28,7 +28,8 @@ export function DtfContact() {
     <section
       id="contact"
       aria-labelledby="contact-title"
-      className="relative bg-[var(--page-bg)]/84 py-20 md:py-28 px-4 sm:px-6 md:px-[6vw] border-t border-[var(--hair)]"
+      className="relative z-20 py-20 md:py-28 px-4 sm:px-6 md:px-[6vw] border-t border-[var(--hair)]"
+      style={{ backgroundColor: 'color-mix(in srgb, var(--page-bg) 94%, transparent)' }}
     >
       <div className="max-w-[1160px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
         {/* Left */}

@@ -274,7 +274,10 @@ export function DtfProductReel() {
       }}
     >
       <div className="sticky top-0 flex h-screen-s flex-col justify-center overflow-hidden pt-20 md:flex-row md:items-center md:pt-0">
-        <div className="relative z-20 shrink-0 bg-[var(--surface-bg)]/90 rounded-r-2xl px-4 py-4 sm:px-6 md:w-[34vw] md:pl-[6vw] md:pr-8">
+        <div
+          className="relative z-20 shrink-0 rounded-r-2xl px-4 py-4 sm:px-6 md:w-[34vw] md:pl-[6vw] md:pr-8"
+          style={{ backgroundColor: 'color-mix(in srgb, var(--surface-bg) 92%, transparent)' }}
+        >
           <div className="heading-scanline pb-1 flex items-center justify-between gap-3">
             <p className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase" data-reveal>
               {intro.eyebrow}

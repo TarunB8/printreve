@@ -10,7 +10,8 @@ export function DtfFaq() {
     <section
       id="faq"
       aria-labelledby="faq-title"
-      className="relative bg-[var(--page-bg)]/84 py-20 md:py-28 px-4 sm:px-6 md:px-[6vw] border-t border-[var(--hair)]"
+      className="relative z-20 py-20 md:py-28 px-4 sm:px-6 md:px-[6vw] border-t border-[var(--hair)]"
+      style={{ backgroundColor: 'color-mix(in srgb, var(--page-bg) 94%, transparent)' }}
     >
       <div className="max-w-[880px] mx-auto">
         <div className="heading-scanline pb-1 flex items-center justify-between gap-4">
