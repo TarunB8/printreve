@@ -2,31 +2,45 @@
 
 import React, { useEffect, useRef } from 'react';
 import { brand } from '@/content/dtfLanding';
-import { range } from '@/lib/math';
-import { onFrame } from '@/lib/scroll';
+import { clamp, range } from '@/lib/math';
+import { getCachedBounds, onFrame, registerBounds } from '@/lib/scroll';
 import { buildWhatsAppUrl } from '@/lib/whatsapp';
 
 export function DtfWhatsAppButton() {
   const btnRef = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => {
-    return onFrame(() => {
+    const heroEl = document.getElementById('top');
+    const unreg = heroEl ? registerBounds(heroEl) : () => {};
+    let lastVis = -1;
+
+    const unsub = onFrame((_t, frame) => {
       const btn = btnRef.current;
       if (!btn) return;
-      const heroEl = document.getElementById('top');
       if (!heroEl) {
-        btn.style.opacity = '1';
-        btn.style.pointerEvents = 'auto';
+        if (lastVis !== 1) {
+          lastVis = 1;
+          btn.style.opacity = '1';
+          btn.style.pointerEvents = 'auto';
+        }
         return;
       }
-      const rect = heroEl.getBoundingClientRect();
-      const vh = window.innerHeight;
-      const span = Math.max(1, rect.height - vh);
-      const p = Math.min(1, Math.max(0, -rect.top / span));
+      const b = getCachedBounds(heroEl);
+      const relTop = b.top - frame.scrollY;
+      const span = Math.max(1, b.height - frame.vh);
+      const p = clamp(-relTop / span);
       const vis = range(p, 0.16, 0.22);
-      btn.style.opacity = String(vis);
-      btn.style.pointerEvents = vis > 0.1 ? 'auto' : 'none';
+      if (Math.abs(vis - lastVis) >= 0.02 || (vis === 0 && lastVis !== 0) || (vis === 1 && lastVis !== 1)) {
+        lastVis = vis;
+        btn.style.opacity = vis.toFixed(2);
+        btn.style.pointerEvents = vis > 0.1 ? 'auto' : 'none';
+      }
     });
+
+    return () => {
+      unsub();
+      unreg();
+    };
   }, []);
 
   return (

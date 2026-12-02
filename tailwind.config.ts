@@ -39,12 +39,12 @@ const config: Config = {
         dtfYellow: "#ffd23d",
       },
       fontFamily: {
-        sans: ['Poppins', 'system-ui', 'sans-serif'],
-        display: ['Poppins', 'system-ui', 'sans-serif'],
-        serif: ['Playfair Display', 'Georgia', 'serif'],
-        michroma: ['Michroma', 'Eurostile', 'Arial Black', 'sans-serif'],
-        manrope: ['Manrope', 'system-ui', 'sans-serif'],
-        mono: ['IBM Plex Mono', 'ui-monospace', 'Menlo', 'monospace'],
+        sans: ['var(--font-poppins)', 'system-ui', 'sans-serif'],
+        display: ['var(--font-poppins)', 'system-ui', 'sans-serif'],
+        serif: ['var(--font-playfair)', 'Georgia', 'serif'],
+        michroma: ['var(--font-michroma)', 'Eurostile', 'Arial Black', 'sans-serif'],
+        manrope: ['var(--font-manrope)', 'system-ui', 'sans-serif'],
+        mono: ['var(--font-ibm-mono)', 'ui-monospace', 'Menlo', 'monospace'],
       },
       boxShadow: {
         'luxury': '0 4px 20px -2px rgba(23, 23, 23, 0.04)',

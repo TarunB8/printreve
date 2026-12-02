@@ -9,19 +9,12 @@ interface GarmentProps {
   noise?: boolean;
 }
 
-export function Tee({ color = '#111318', className = 'w-full h-full', art, noise = false }: GarmentProps) {
+export function Tee({ color = '#111318', className = 'w-full h-full', art }: GarmentProps) {
   const uid = useId().replace(/:/g, '');
   return (
     <div className={`relative select-none ${className}`}>
-      <svg viewBox="0 0 400 460" className="w-full h-full drop-shadow-[0_24px_48px_rgba(0,0,0,0.65)]" aria-hidden="true">
+      <svg viewBox="0 0 400 460" className="w-full h-full drop-shadow-[0_14px_26px_rgba(0,0,0,0.45)]" aria-hidden="true">
         <defs>
-          {noise && (
-            <filter id={`fabric-${uid}`}>
-              <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" stitchTiles="stitch" result="n" />
-              <feColorMatrix type="saturate" values="0" in="n" result="g" />
-              <feBlend in="SourceGraphic" in2="g" mode="soft-light" />
-            </filter>
-          )}
           <linearGradient id={`tee-shade-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="#ffffff" stopOpacity="0.11" />
             <stop offset="45%" stopColor="#ffffff" stopOpacity="0.02" />
@@ -33,7 +26,6 @@ export function Tee({ color = '#111318', className = 'w-full h-full', art, noise
         <path
           d="M150 38 C166 64 234 64 250 38 L314 58 L378 136 L332 184 L298 152 L298 424 L102 424 L102 152 L68 184 L22 136 L86 58 Z"
           fill={color}
-          filter={noise ? `url(#fabric-${uid})` : undefined}
         />
         {/* Subtle shading */}
         <path

@@ -4,8 +4,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { process } from '@/content/dtfLanding';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { clamp, easeOutCubic, pinProgress, range } from '@/lib/math';
-import { onFrame, scrollToHash } from '@/lib/scroll';
+import { clamp, easeOutCubic, pinProgressAt, range } from '@/lib/math';
+import { getCachedBounds, onFrame, registerBounds, scrollToHash } from '@/lib/scroll';
 
 const LazyProcessStage = dynamic(() => import('./process/ProcessStage'), {
   ssr: false,
@@ -64,19 +64,16 @@ export function DtfProcess() {
     }
   }, [reducedMotion, webglFailed]);
 
-  // Lazy mount when near viewport + pause GPU rendering when off-screen
+  // Continuous near-viewport mount/evict + strict in-view pause for WebGL budget <= 2
   useEffect(() => {
     const el = rootRef.current;
     if (!el) return;
 
     const mountIo = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setNearViewport(true);
-          mountIo.disconnect();
-        }
+        setNearViewport(entries.some((e) => e.isIntersecting));
       },
-      { rootMargin: '400px' }
+      { rootMargin: '400px 0px' }
     );
     mountIo.observe(el);
 
@@ -94,17 +91,24 @@ export function DtfProcess() {
     };
   }, []);
 
-  // Single rAF scroll subscription (zero React state per frame)
+  // Single rAF scroll subscription (cached bounds, skips SVG work when 3D stage is active)
   useEffect(() => {
     let lastP = -1;
     let current = 0;
+    const rootEl = rootRef.current;
+    const unreg = registerBounds(rootEl);
 
-    return onFrame(() => {
+    const pathLengths = !use3D
+      ? legRefs.current.map((p) => (p ? p.getTotalLength() : 0))
+      : [];
+
+    const unsub = onFrame((_t, frame) => {
       const root = rootRef.current;
       if (!root) return;
-      const { p, rect, vh } = pinProgress(root);
-      if (rect.bottom < 0 || rect.top > vh) return;
-      if (Math.abs(p - lastP) < 0.00005) return;
+      const b = getCachedBounds(root);
+      const { p, relTop, relBottom } = pinProgressAt(b.top, b.height, frame.scrollY, frame.vh);
+      if (relBottom < 0 || relTop > frame.vh) return;
+      if (Math.abs(p - lastP) < 0.0005) return;
       lastP = p;
 
       progressRef.current = p;
@@ -116,30 +120,33 @@ export function DtfProcess() {
         setLeg(activeStep);
       }
 
-      const activeCurve = clamp(Math.floor(u), 0, LEGS.length - 1);
-      legRefs.current.forEach((path, i) => {
-        if (!path) return;
-        const k = easeOutCubic(clamp(u - i));
-        path.style.strokeDashoffset = String(1 - k);
-        if (i === activeCurve && filmRef.current) {
-          const pt = path.getPointAtLength(path.getTotalLength() * k);
-          filmRef.current.setAttribute('transform', `translate(${pt.x} ${pt.y})`);
-        }
-      });
+      if (!use3D) {
+        const activeCurve = clamp(Math.floor(u), 0, LEGS.length - 1);
+        legRefs.current.forEach((path, i) => {
+          if (!path) return;
+          const k = easeOutCubic(clamp(u - i));
+          path.style.strokeDashoffset = String(1 - k);
+          if (i === activeCurve && filmRef.current) {
+            const len = pathLengths[i] || 1;
+            const pt = path.getPointAtLength(len * k);
+            filmRef.current.setAttribute('transform', `translate(${pt.x} ${pt.y})`);
+          }
+        });
 
-      nodeRefs.current.forEach((node, i) => {
-        if (!node) return;
-        const nProgress = clamp((u - i + 0.35) * 1.4);
-        node.style.opacity = String(0.32 + nProgress * 0.68);
-      });
+        nodeRefs.current.forEach((node, i) => {
+          if (!node) return;
+          const nProgress = clamp((u - i + 0.35) * 1.4);
+          node.style.opacity = String(0.32 + nProgress * 0.68);
+        });
+      }
 
-      // Keep exact Heat press 0->160 C mapping during beats 4-5
+      // Heat press 0->160 C mapping during beats 4-5 via refs only
       const pressProgress = easeOutCubic(clamp(u - 3));
       if (tempRef.current) {
         tempRef.current.textContent = String(Math.round(pressProgress * 160));
       }
       if (tempBarRef.current) {
-        tempBarRef.current.style.transform = `scaleX(${pressProgress})`;
+        tempBarRef.current.style.transform = `scaleX(${pressProgress.toFixed(4)})`;
       }
       if (recRef.current) {
         const secs = Math.round(p * 18);
@@ -148,8 +155,13 @@ export function DtfProcess() {
       if (readyCaptionRef.current) {
         readyCaptionRef.current.style.opacity = String(range(p, 0.91, 0.95));
       }
-    });
-  }, []);
+    }, rootEl);
+
+    return () => {
+      unsub();
+      unreg();
+    };
+  }, [use3D]);
 
   const currentLeg = process.legs[leg];
   const showCinematic3D = use3D && nearViewport;
@@ -230,7 +242,7 @@ export function DtfProcess() {
                 className="pointer-events-none absolute inset-3 sm:inset-4 flex flex-col justify-between font-mono text-[10px] sm:text-[11px] tracking-[0.14em] uppercase text-[#e9edf5]"
               >
                 <div className="flex items-start justify-between gap-4">
-                  <div className="brackets px-3 py-1.5 bg-black/45 backdrop-blur-sm flex items-center gap-2">
+                  <div className="brackets px-3 py-1.5 bg-black/70 flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
                     <span>REC</span>
                     <span ref={recRef} className="tabular-nums text-[#c9ccd3]">
@@ -238,7 +250,7 @@ export function DtfProcess() {
                     </span>
                   </div>
 
-                  <div className="brackets px-3 py-1.5 bg-black/45 backdrop-blur-sm text-right">
+                  <div className="brackets px-3 py-1.5 bg-black/70 text-right">
                     <div className="text-[#8b909b]">{process.counterLabel}</div>
                     <div className="text-[#35e0ff] tabular-nums font-bold text-xs">
                       <span ref={tempRef}>0</span> °C

@@ -8,20 +8,13 @@ import { createArtworkTextures } from './useArtworkTexture';
 export interface ProcessSceneHandle {
   update: (p: number, timeSec: number, pointerX: number, pointerY: number) => void;
   resize: (width: number, height: number) => void;
+  compileAsync: () => Promise<void>;
   dispose: () => void;
-}
-
-interface PowderParticle {
-  x: number;
-  z: number;
-  delay: number;
-  inArtwork: boolean;
-  scaleBase: number;
 }
 
 export function createProcessScene(
   renderer: THREE.WebGLRenderer,
-  isMobile: boolean
+  particleCap: number
 ): ProcessSceneHandle {
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog('#06070a', 7.5, 16);
@@ -170,7 +163,7 @@ export function createProcessScene(
   scene.add(printerGroup);
 
   // ---------------------------------------------------------------------------
-  // BEAT 3: Powder Shaker + Blade + Single InstancedMesh (600 / 250 specks)
+  // BEAT 3: Powder Shaker + Blade + GPU Shader InstancedMesh (0 CPU matrix work)
   // ---------------------------------------------------------------------------
   const powderGroup = new THREE.Group();
   const shakerBar = new THREE.Mesh(
@@ -190,31 +183,68 @@ export function createProcessScene(
   wiperBlade.position.set(-1.6, 0.07, 0);
   powderGroup.add(wiperBlade);
 
-  const powderCount = isMobile ? 250 : 600;
+  const powderCount = Math.max(60, Math.min(600, particleCap));
   const speckGeo = new THREE.SphereGeometry(0.016, 6, 6);
+
+  const spawnArr = new Float32Array(powderCount * 4);
+  const inArtArr = new Float32Array(powderCount);
+  let seed = 97;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < powderCount; i++) {
+    const x = (rand() - 0.5) * 2.5;
+    const z = (rand() - 0.5) * 1.85;
+    const inArt = Math.hypot(x, z) < 0.68 ? 1 : 0;
+    spawnArr[i * 4 + 0] = x;
+    spawnArr[i * 4 + 1] = z;
+    spawnArr[i * 4 + 2] = rand() * 0.45;
+    spawnArr[i * 4 + 3] = 0.65 + rand() * 0.7;
+    inArtArr[i] = inArt;
+  }
+  speckGeo.setAttribute('aSpawn', new THREE.InstancedBufferAttribute(spawnArr, 4));
+  speckGeo.setAttribute('aInArt', new THREE.InstancedBufferAttribute(inArtArr, 1));
+
+  const powderUniforms = {
+    uDrop: { value: 0 },
+    uBladeX: { value: -1.6 },
+    uMelt: { value: 0 },
+  };
+
   const speckMat = new THREE.MeshStandardMaterial({
     color: '#f5f2eb',
     roughness: 0.65,
     metalness: 0.05,
   });
-  const powderMesh = new THREE.InstancedMesh(speckGeo, speckMat, powderCount);
-  powderMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  speckMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uDrop = powderUniforms.uDrop;
+    shader.uniforms.uBladeX = powderUniforms.uBladeX;
+    shader.uniforms.uMelt = powderUniforms.uMelt;
+    shader.vertexShader =
+      'attribute vec4 aSpawn;\nattribute float aInArt;\nuniform float uDrop;\nuniform float uBladeX;\nuniform float uMelt;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+        float dropLocal = clamp((uDrop - aSpawn.z * 0.55) / 0.45, 0.0, 1.0);
+        float dropSmooth = dropLocal * dropLocal * (3.0 - 2.0 * dropLocal);
+        float posY = mix(0.75, 0.032, dropSmooth);
+        float sc = dropLocal <= 0.001 ? 0.0 : aSpawn.w;
+        if (aInArt < 0.5 && uBladeX > aSpawn.x) {
+          sc *= 1.0 - clamp((uBladeX - aSpawn.x) * 4.0, 0.0, 1.0);
+        }
+        vec3 transformed = vec3(
+          position.x * sc,
+          position.y * sc * mix(1.0, 0.22, uMelt),
+          position.z * sc
+        ) + vec3(aSpawn.x, posY, aSpawn.y);
+        `
+      );
+  };
 
-  let seed = 97;
-  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const particles: PowderParticle[] = Array.from({ length: powderCount }, () => {
-    const x = (rand() - 0.5) * 2.5;
-    const z = (rand() - 0.5) * 1.85;
-    // Ink covers the central ~1.3 x 1.3 region
-    const inArtwork = Math.hypot(x, z) < 0.68;
-    return {
-      x,
-      z,
-      delay: rand() * 0.45,
-      inArtwork,
-      scaleBase: 0.65 + rand() * 0.7,
-    };
-  });
+  const powderMesh = new THREE.InstancedMesh(speckGeo, speckMat, powderCount);
+  const ident = new THREE.Matrix4();
+  for (let i = 0; i < powderCount; i++) {
+    powderMesh.setMatrixAt(i, ident);
+  }
+  powderMesh.instanceMatrix.needsUpdate = true;
   powderGroup.add(powderMesh);
   scene.add(powderGroup);
 
@@ -314,7 +344,6 @@ export function createProcessScene(
   pressGroup.add(teeHolder);
   scene.add(pressGroup);
 
-  const dummy = new THREE.Object3D();
   const whiteColor = new THREE.Color('#f5f2eb');
   const amberColor = new THREE.Color('#ffd382');
   const speckColor = new THREE.Color();
@@ -397,33 +426,13 @@ export function createProcessScene(
       wiperBlade.visible = bladeShow;
       wiperBlade.position.x = lerp(-1.6, 1.6, k3Wipe);
 
-      // Update powder instances
+      // GPU-driven powder uniforms (0 JS matrix rebuilds)
       const heatCol = speckColor.copy(whiteColor).lerp(amberColor, k4Melt);
       speckMat.color.copy(heatCol);
       speckMat.roughness = lerp(0.7, 0.15, k4Melt);
-
-      for (let i = 0; i < powderCount; i++) {
-        const pt = particles[i];
-        const dropLocal = clamp((k3Drop - pt.delay * 0.55) / 0.45);
-        if (dropLocal <= 0.001) {
-          dummy.scale.setScalar(0);
-        } else {
-          const y = lerp(0.75, 0.032, easeInOutCubic(dropLocal));
-          let s = pt.scaleBase;
-          // Blade removes excess specs outside the ink area as wiper crosses pt.x
-          if (!pt.inArtwork) {
-            const bladeX = lerp(-1.6, 1.6, k3Wipe);
-            if (bladeX > pt.x) {
-              s *= 1 - clamp((bladeX - pt.x) * 4);
-            }
-          }
-          dummy.position.set(pt.x, y, pt.z);
-          dummy.scale.set(s, s * lerp(1, 0.22, k4Melt), s);
-        }
-        dummy.updateMatrix();
-        powderMesh.setMatrixAt(i, dummy.matrix);
-      }
-      powderMesh.instanceMatrix.needsUpdate = true;
+      powderUniforms.uDrop.value = k3Drop;
+      powderUniforms.uBladeX.value = lerp(-1.6, 1.6, k3Wipe);
+      powderUniforms.uMelt.value = k4Melt;
     }
 
     // BEAT 4: Cure (0.60 - 0.78)
@@ -483,6 +492,12 @@ export function createProcessScene(
     renderer.setSize(w, h);
   };
 
+  const compileAsync = async () => {
+    if (typeof renderer.compileAsync === 'function') {
+      await renderer.compileAsync(scene, camera).catch(() => {});
+    }
+  };
+
   const dispose = () => {
     disposed = true;
     artTextures.dispose();
@@ -491,5 +506,5 @@ export function createProcessScene(
     speckMat.dispose();
   };
 
-  return { update, resize, dispose };
+  return { update, resize, compileAsync, dispose };
 }

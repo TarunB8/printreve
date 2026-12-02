@@ -12,9 +12,24 @@ export const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 export const easeInQuad = (t: number) => t * t;
 
 /**
- * Scroll progress through a tall section whose child is `position: sticky`.
- * 0 when the section's top meets the viewport top, 1 when the sticky child
- * is about to unpin.
+ * Pure math pin progress computed from cached section bounds (`top`, `height`)
+ * and current `scrollY`/`vh` — zero DOM layout reads inside animation frames.
+ */
+export function pinProgressAt(
+  top: number,
+  height: number,
+  scrollY: number,
+  vh: number
+): { p: number; relTop: number; relBottom: number } {
+  const relTop = top - scrollY;
+  const relBottom = relTop + height;
+  const span = Math.max(1, height - vh);
+  return { p: clamp(-relTop / span), relTop, relBottom };
+}
+
+/**
+ * Legacy helper kept for one-off queries outside rAF; rAF loops should use
+ * `getCachedBounds(el)` + `pinProgressAt(...)`.
  */
 export function pinProgress(el: HTMLElement): { p: number; rect: DOMRect; vh: number } {
   const rect = el.getBoundingClientRect();

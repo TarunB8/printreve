@@ -3,8 +3,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { hero } from '@/content/dtfLanding';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { clamp, easeOutCubic, lerp, pinProgress, range } from '@/lib/math';
-import { onFrame } from '@/lib/scroll';
+import { clamp, easeOutCubic, lerp, pinProgressAt, range } from '@/lib/math';
+import { getCachedBounds, onFrame, registerBounds } from '@/lib/scroll';
 import { HeroCmykArtwork } from './Garments';
 import { Garment3DShowcase } from './Garment3DShowcase';
 
@@ -80,16 +80,20 @@ export function DtfHero() {
       el.style.opacity = String(opacity);
     };
 
-    return onFrame((time) => {
+    const rootEl = rootRef.current;
+    const unreg = registerBounds(rootEl);
+
+    const unsub = onFrame((time, frame) => {
       const dt = lastTime ? Math.min(0.1, (time - lastTime) / 1000) : 1 / 60;
       lastTime = time;
       const root = rootRef.current;
       if (!root) return;
-      const { p, rect } = pinProgress(root);
-      if (rect.bottom < 0) return;
+      const b = getCachedBounds(root);
+      const { p, relBottom } = pinProgressAt(b.top, b.height, frame.scrollY, frame.vh);
+      if (relBottom < 0) return;
 
       const veil = 1 - range(p, 0, 0.18);
-      if (veil > 0.001) {
+      if (veil > 0.001 && !document.hidden) {
         const w = canvas.clientWidth;
         const h = canvas.clientHeight;
         const dpr = canvas.width / Math.max(1, w);
@@ -111,7 +115,7 @@ export function DtfHero() {
         ctx.globalAlpha = 1;
       }
 
-      if (Math.abs(p - lastP) < 0.00005) return;
+      if (Math.abs(p - lastP) < 0.0005) return;
       lastP = p;
 
       const exit = range(p, 0.78, 1);
@@ -164,9 +168,7 @@ export function DtfHero() {
       const tOut = range(p, 0.5, 0.6);
       if (titleRef.current) {
         titleRef.current.style.opacity = String(tIn * (1 - tOut));
-        titleRef.current.style.letterSpacing = `${lerp(0.6, 0.24, tIn)}em`;
-        titleRef.current.style.transform = `translate3d(0, ${-p * 6}vh, 0)`;
-        titleRef.current.style.filter = tIn < 0.99 ? `blur(${(1 - tIn) * 10}px)` : '';
+        titleRef.current.style.transform = `translate3d(0, ${-p * 6}vh, 0) scale(${lerp(1.06, 1, tIn)})`;
       }
       if (title2Ref.current) {
         title2Ref.current.style.opacity = String(t2In * (1 - tOut));
@@ -184,7 +186,12 @@ export function DtfHero() {
         const sec = Math.round(lerp(0, 15, range(p, 0.28, 0.62)));
         timeRef.current.textContent = `${String(sec).padStart(2, '0')}s`;
       }
-    });
+    }, rootEl);
+
+    return () => {
+      unsub();
+      unreg();
+    };
   }, []);
 
   return (
@@ -219,7 +226,7 @@ export function DtfHero() {
           ref={(el) => {
             if (el) layerRefs.current.glow = el;
           }}
-          className="absolute inset-0 flex items-center justify-center pointer-events-none will-change-transform"
+          className="absolute inset-0 flex items-center justify-center pointer-events-none"
         >
           <div data-parallax-glow className="parallax-glow relative w-[min(76vw,520px)] aspect-square">
             <div className="absolute -left-10 top-6 w-72 h-72 rounded-full bg-[var(--brand-accent)]/20 blur-[90px]" />
@@ -239,7 +246,7 @@ export function DtfHero() {
           ref={(el) => {
             if (el) layerRefs.current.garment = el;
           }}
-          className="absolute inset-0 flex items-center justify-center pointer-events-none will-change-transform"
+          className="absolute inset-0 flex items-center justify-center pointer-events-none"
         >
           <div className="h-[58vh] md:h-[68vh] w-[min(92vw,520px)]">
             <Garment3DShowcase
@@ -248,6 +255,7 @@ export function DtfHero() {
               labelText=""
               autoRotate={false}
               initialYaw={0}
+              budgetPriority={5}
               className="hero-garment w-full h-full"
             />
           </div>
@@ -258,7 +266,7 @@ export function DtfHero() {
           ref={(el) => {
             if (el) layerRefs.current.artwork = el;
           }}
-          className="absolute inset-0 flex items-center justify-center pointer-events-none will-change-transform"
+          className="absolute inset-0 flex items-center justify-center pointer-events-none"
         >
           <div className="h-[54vh] md:h-[62vh] aspect-[400/460] relative">
             <div className="absolute left-1/2 top-[43%] -translate-x-1/2 -translate-y-1/2 w-[38%] aspect-square">
@@ -282,10 +290,10 @@ export function DtfHero() {
           ref={(el) => {
             if (el) layerRefs.current.film = el;
           }}
-          className="absolute inset-0 flex items-center justify-center pointer-events-none will-change-transform"
+          className="absolute inset-0 flex items-center justify-center pointer-events-none"
         >
           <div
-            className="w-[min(78vw,430px)] h-[56vh] md:h-[64vh] rounded-2xl border border-[var(--glass-border)] backdrop-blur-[2px]"
+            className="w-[min(78vw,430px)] h-[56vh] md:h-[64vh] rounded-2xl border border-[var(--glass-border)]"
             style={{
               background:
                 'linear-gradient(135deg, rgba(255,255,255,0.22) 0%, rgba(233,237,245,0.08) 48%, rgba(53,224,255,0.08) 100%)',
@@ -336,7 +344,7 @@ export function DtfHero() {
         {/* 8. Opening milky veil + seeded adhesive-powder canvas */}
         <div
           ref={veilRef}
-          className="hero-veil absolute inset-0 z-30 flex flex-col items-center justify-center text-center px-6 pointer-events-none will-change-transform bg-[var(--page-bg)]/90 backdrop-blur-md"
+          className="hero-veil absolute inset-0 z-30 flex flex-col items-center justify-center text-center px-6 pointer-events-none bg-[var(--page-bg)]/95"
         >
           <p className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase mb-4">{hero.kicker}</p>
           <p className="font-michroma text-[clamp(1.1rem,2.6vw,2rem)] tracking-[0.18em] text-[var(--ink-primary)] uppercase">

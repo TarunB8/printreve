@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { intro, range } from '@/content/dtfLanding';
-import { clamp, lerp, pinProgress, range as mapRange } from '@/lib/math';
-import { onFrame } from '@/lib/scroll';
+import { clamp, lerp, pinProgressAt, range as mapRange } from '@/lib/math';
+import { getCachedBounds, onFrame, registerBounds } from '@/lib/scroll';
 import { SoonShape } from './Garments';
 import { Garment3DShowcase } from './Garment3DShowcase';
 
@@ -19,6 +19,9 @@ export function DtfProductReel() {
   const barRef = useRef<HTMLSpanElement>(null);
   const countRef = useRef<HTMLSpanElement>(null);
   const hintRef = useRef<HTMLDivElement>(null);
+
+  const [activeCardIdx, setActiveCardIdx] = useState(0);
+  const metricsRef = useRef({ vpWidth: 960, span: 1, cardCenters: [0, 0, 0, 0] });
 
   // Single-position model refs (no React state per frame)
   const scrollPosRef = useRef(0);
@@ -71,19 +74,40 @@ export function DtfProductReel() {
   }, []);
 
   useEffect(() => {
-    let lastCount = -1;
+    const rootEl = rootRef.current;
+    const viewportEl = viewportRef.current;
+    const trackEl = trackRef.current;
+    if (!rootEl || !viewportEl || !trackEl) return;
 
-    return onFrame(() => {
-      const root = rootRef.current;
-      const viewport = viewportRef.current;
-      const track = trackRef.current;
-      if (!root || !viewport || !track) return;
-
-      const { p, rect, vh } = pinProgress(root);
-      if (rect.bottom < 0 || rect.top > vh) return;
-
-      const span = Math.max(1, track.scrollWidth - viewport.clientWidth + 32);
+    const measureReel = () => {
+      const vpWidth = viewportEl.clientWidth || 960;
+      const span = Math.max(1, trackEl.scrollWidth - vpWidth + 32);
+      const cardCenters = cardRefs.current.map((card) =>
+        card ? card.offsetLeft + card.offsetWidth * 0.5 : 0
+      );
+      metricsRef.current = { vpWidth, span, cardCenters };
       spanRef.current = span;
+    };
+    measureReel();
+
+    const ro = new ResizeObserver(measureReel);
+    ro.observe(viewportEl);
+    ro.observe(trackEl);
+    const unreg = registerBounds(rootEl);
+
+    let lastCount = -1;
+    let lastSmoothed = -9999;
+
+    const unsub = onFrame((_t, frame) => {
+      const root = rootRef.current;
+      const track = trackRef.current;
+      if (!root || !track) return;
+
+      const b = getCachedBounds(root);
+      const { p, relTop, relBottom } = pinProgressAt(b.top, b.height, frame.scrollY, frame.vh);
+      if (relBottom < 0 || relTop > frame.vh) return;
+
+      const { vpWidth, span, cardCenters } = metricsRef.current;
 
       const k = mapRange(p, 0.04, 0.96);
       const scrollPos = k * span;
@@ -101,7 +125,6 @@ export function DtfProductReel() {
         velRef.current = 0;
       }
 
-      // Clamp offset in case page scroll changed scrollPos
       offsetRef.current = clamp(offsetRef.current, -scrollPos, span - scrollPos);
 
       const finalPos = clamp(scrollPos + offsetRef.current, 0, span);
@@ -110,20 +133,23 @@ export function DtfProductReel() {
         : lerp(currentRef.current, finalPos, 0.12);
       currentRef.current = smoothed;
 
-      track.style.transform = `translate3d(${-smoothed}px, 0, 0)`;
+      // Skip DOM writes when change is sub-epsilon
+      if (Math.abs(smoothed - lastSmoothed) < 0.25 && lastCount !== -1) return;
+      lastSmoothed = smoothed;
 
-      const vpRect = viewport.getBoundingClientRect();
-      const focusCenter = vpRect.left + vpRect.width * 0.42;
+      track.style.transform = `translate3d(${-smoothed.toFixed(1)}px, 0, 0)`;
+
+      const focusCenter = vpWidth * 0.42;
       let nearest = 0;
       let best = Infinity;
 
       cardRefs.current.forEach((card, i) => {
         if (!card) return;
-        const r = card.getBoundingClientRect();
-        const off = (r.left + r.width / 2 - focusCenter) / Math.max(1, vpRect.width);
+        const centerX = (cardCenters[i] ?? 0) - smoothed;
+        const off = (centerX - focusCenter) / Math.max(1, vpWidth);
         const a = clamp(Math.abs(off) * 1.15);
-        card.style.opacity = String(1 - a * 0.55);
-        card.style.transform = `scale(${1 - a * 0.05})`;
+        card.style.opacity = (1 - a * 0.55).toFixed(3);
+        card.style.transform = `scale(${(1 - a * 0.05).toFixed(4)})`;
         if (Math.abs(off) < best) {
           best = Math.abs(off);
           nearest = i;
@@ -131,12 +157,19 @@ export function DtfProductReel() {
       });
 
       const combinedProgress = span > 0 ? clamp(smoothed / span) : 0;
-      if (barRef.current) barRef.current.style.transform = `scaleX(${combinedProgress})`;
-      if (countRef.current && nearest !== lastCount) {
+      if (barRef.current) barRef.current.style.transform = `scaleX(${combinedProgress.toFixed(4)})`;
+      if (nearest !== lastCount) {
         lastCount = nearest;
-        countRef.current.textContent = `0${nearest + 1}`;
+        if (countRef.current) countRef.current.textContent = `0${nearest + 1}`;
+        setActiveCardIdx(nearest);
       }
-    });
+    }, rootEl);
+
+    return () => {
+      unsub();
+      unreg();
+      ro.disconnect();
+    };
   }, []);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -297,7 +330,7 @@ export function DtfProductReel() {
           <div
             ref={hintRef}
             aria-hidden="true"
-            className="pointer-events-none absolute top-3 right-6 z-30 rounded-full border border-[var(--hair)] bg-[var(--surface-bg)]/85 px-3 py-1 font-mono text-[10px] tracking-[0.14em] text-[var(--ink-muted)] uppercase backdrop-blur-md transition-opacity duration-500"
+            className="pointer-events-none absolute top-3 right-6 z-30 rounded-full border border-[var(--hair)] bg-[var(--surface-bg)]/95 px-3 py-1 font-mono text-[10px] tracking-[0.14em] text-[var(--ink-muted)] uppercase transition-opacity duration-500"
           >
             Drag or scroll &harr;
           </div>
@@ -331,6 +364,8 @@ export function DtfProductReel() {
                           labelText=""
                           autoRotate
                           initialYaw={0.436}
+                          preferLive={activeCardIdx === i}
+                          budgetPriority={4}
                         />
                       )}
                       {entry.garment === 'hoodie' && (
@@ -340,6 +375,8 @@ export function DtfProductReel() {
                           labelText=""
                           autoRotate
                           initialYaw={0.436}
+                          preferLive={activeCardIdx === i}
+                          budgetPriority={4}
                         />
                       )}
                       {entry.garment === 'cap' && (
@@ -349,6 +386,8 @@ export function DtfProductReel() {
                           labelText=""
                           autoRotate
                           initialYaw={0.436}
+                          preferLive={activeCardIdx === i}
+                          budgetPriority={4}
                         />
                       )}
                       {entry.garment === 'soon' && <SoonShape />}

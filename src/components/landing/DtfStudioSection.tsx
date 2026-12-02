@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { studio } from '@/content/dtfLanding';
+import { acquireWebGLSlot, canAcquireWebGLSlot, releaseWebGLSlot } from '@/lib/webglBudget';
 import { buildWhatsAppUrl } from '@/lib/whatsapp';
 import { Cap, Hoodie, Tee } from './Garments';
 import type { DtfGarment, DtfPrintSide, DtfSceneRef } from './DtfScene';
@@ -36,6 +37,8 @@ export function DtfStudioSection() {
   const prevUrlRef = useRef<string | null>(null);
 
   const [shouldMount3D, setShouldMount3D] = useState(false);
+  const [isInView, setIsInView] = useState(false);
+  const [snapshotUrl, setSnapshotUrl] = useState<string | null>(null);
   const [garment, setGarment] = useState<DtfGarment>('hoodie');
   const [color, setColor] = useState(SWATCHES[2]);
   const [side, setSide] = useState<DtfPrintSide>('front');
@@ -50,18 +53,37 @@ export function DtfStudioSection() {
   useEffect(() => {
     const el = sectionRef.current;
     if (!el) return;
-    const io = new IntersectionObserver(
+    const nearIo = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
+        const near = entries.some((e) => e.isIntersecting);
+        if (!near) {
+          setShouldMount3D(false);
+          releaseWebGLSlot('landing-studio-preview');
+        } else if (canAcquireWebGLSlot('landing-studio-preview', 3)) {
           setShouldMount3D(true);
-          io.disconnect();
         }
       },
-      { rootMargin: '400px' }
+      { rootMargin: '320px 0px' }
     );
-    io.observe(el);
-    return () => io.disconnect();
+    nearIo.observe(el);
+
+    const viewIo = new IntersectionObserver(
+      (entries) => setIsInView(entries.some((e) => e.isIntersecting)),
+      { threshold: 0.01 }
+    );
+    viewIo.observe(el);
+
+    return () => {
+      nearIo.disconnect();
+      viewIo.disconnect();
+      releaseWebGLSlot('landing-studio-preview');
+    };
   }, []);
+
+  useEffect(() => {
+    if (!shouldMount3D) return;
+    return acquireWebGLSlot('landing-studio-preview', 3, () => setShouldMount3D(false));
+  }, [shouldMount3D]);
 
   useEffect(() => {
     return () => {
@@ -156,7 +178,14 @@ export function DtfStudioSection() {
                 scale={scale}
                 posX={posX}
                 posY={posY}
+                isInView={isInView}
+                onSnapshot={(url) => setSnapshotUrl(url)}
               />
+            ) : snapshotUrl ? (
+              <div className="w-full h-full flex items-center justify-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={snapshotUrl} alt="" className="w-full h-full object-contain" />
+              </div>
             ) : (
               Fallback2D
             )}

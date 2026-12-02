@@ -1,18 +1,89 @@
 'use client';
 
 import Lenis from 'lenis';
+import { recordPerformanceFrame } from './adaptiveQuality';
 
-type Tick = (time: number) => void;
+export interface ScrollFrame {
+  scrollY: number;
+  vh: number;
+  maxScroll: number;
+  velocity: number;
+}
+
+export interface ElementBounds {
+  top: number;
+  height: number;
+}
+
+type Tick = (time: number, frame: ScrollFrame) => void;
+
+interface SubscriberEntry {
+  fn: Tick;
+  boundsEl?: HTMLElement | null;
+  wasVisible: boolean;
+}
 
 const REVEAL_SELECTOR =
   '[data-reveal], [data-eyebrow-reveal], [data-word-heading], [data-stagger-row], .ring-group, .seam-wipe';
 
-const subscribers = new Set<Tick>();
+const subscribers = new Set<SubscriberEntry>();
+const trackedBounds = new Set<HTMLElement>();
+const boundsCache = new WeakMap<HTMLElement, ElementBounds>();
+
 let lenis: Lenis | null = null;
+let sharedResizeObserver: ResizeObserver | null = null;
+let cachedVh = 900;
+let cachedMaxScroll = 1;
+let isScrollingFlag = false;
+
+function measureElement(el: HTMLElement): ElementBounds {
+  const rect = el.getBoundingClientRect();
+  const bounds = {
+    top: rect.top + window.scrollY,
+    height: rect.height,
+  };
+  boundsCache.set(el, bounds);
+  return bounds;
+}
+
+export function refreshAllCachedBounds() {
+  if (typeof window === 'undefined') return;
+  cachedVh = window.innerHeight || 900;
+  cachedMaxScroll = Math.max(1, document.documentElement.scrollHeight - cachedVh);
+  trackedBounds.forEach((el) => {
+    if (!el.isConnected) {
+      trackedBounds.delete(el);
+      return;
+    }
+    measureElement(el);
+  });
+}
+
+/**
+ * Registers a DOM section so its top offset & height stay cached cleanly via
+ * ResizeObserver / resize / fonts.ready instead of calling getBoundingClientRect() in rAF.
+ */
+export function registerBounds(el: HTMLElement | null): () => void {
+  if (!el || typeof window === 'undefined') return () => {};
+  trackedBounds.add(el);
+  measureElement(el);
+  sharedResizeObserver?.observe(el);
+  return () => {
+    trackedBounds.delete(el);
+    sharedResizeObserver?.unobserve(el);
+  };
+}
+
+export function getCachedBounds(el: HTMLElement): ElementBounds {
+  return boundsCache.get(el) ?? measureElement(el);
+}
+
+export function getIsScrolling(): boolean {
+  return isScrollingFlag;
+}
 
 /**
  * Forces every reveal target currently visible or already scrolled past to become visible.
- * Prevents fast scrolls or anchor jumps from stranding any heading/card at opacity 0.
  */
 export function forceRevealInViewport(container?: ParentNode | null, extraBottom = 80) {
   if (typeof window === 'undefined') return;
@@ -29,28 +100,82 @@ export function forceRevealInViewport(container?: ParentNode | null, extraBottom
 
 export function startScroll(reducedMotion: boolean): () => void {
   if (!reducedMotion) {
-    lenis = new Lenis({ lerp: 0.09, smoothWheel: true, wheelMultiplier: 0.9 });
+    lenis = new Lenis({
+      lerp: 0.09,
+      smoothWheel: true,
+      wheelMultiplier: 0.9,
+      syncTouch: false,
+    });
+  }
+
+  refreshAllCachedBounds();
+  if (document.fonts?.ready) {
+    document.fonts.ready.then(() => refreshAllCachedBounds());
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    sharedResizeObserver = new ResizeObserver(() => {
+      refreshAllCachedBounds();
+      lenis?.resize();
+    });
+    const mainEl = document.querySelector('main') || document.body;
+    if (mainEl) sharedResizeObserver.observe(mainEl);
+    trackedBounds.forEach((el) => sharedResizeObserver?.observe(el));
   }
 
   let raf = 0;
+  let prevTime = 0;
+  let prevScrollY = window.scrollY;
+  let scrollIdleResetTimer = 0;
+
   const loop = (time: number) => {
     lenis?.raf(time);
-    subscribers.forEach((fn) => fn(time));
+
+    const scrollY = window.scrollY;
+    const dt = prevTime ? time - prevTime : 16.67;
+    prevTime = time;
+    const velocity = dt > 0 ? (scrollY - prevScrollY) / Math.max(1, dt) : 0;
+
+    if (Math.abs(scrollY - prevScrollY) > 0.5) {
+      isScrollingFlag = true;
+      window.clearTimeout(scrollIdleResetTimer);
+      scrollIdleResetTimer = window.setTimeout(() => {
+        isScrollingFlag = false;
+      }, 140);
+      recordPerformanceFrame(dt);
+    }
+    prevScrollY = scrollY;
+
+    const frame: ScrollFrame = {
+      scrollY,
+      vh: cachedVh,
+      maxScroll: cachedMaxScroll,
+      velocity,
+    };
+
+    subscribers.forEach((entry) => {
+      if (entry.boundsEl) {
+        const b = getCachedBounds(entry.boundsEl);
+        const relTop = b.top - scrollY;
+        const relBottom = relTop + b.height;
+        // Skip subscriber work when section is strictly more than 1 viewport off-screen
+        const nearScreen = relBottom >= -cachedVh && relTop <= cachedVh * 2;
+        if (!nearScreen) {
+          if (entry.wasVisible) {
+            entry.wasVisible = false;
+            entry.fn(time, frame); // One final settle call when leaving view
+          }
+          return;
+        }
+        entry.wasVisible = true;
+      }
+      entry.fn(time, frame);
+    });
+
     raf = requestAnimationFrame(loop);
   };
   raf = requestAnimationFrame(loop);
 
-  // Resize Lenis when dynamic 3D sections or accordions alter height
-  let ro: ResizeObserver | null = null;
-  if (typeof ResizeObserver !== 'undefined') {
-    ro = new ResizeObserver(() => {
-      lenis?.resize();
-    });
-    const mainEl = document.querySelector('main') || document.body;
-    if (mainEl) ro.observe(mainEl);
-  }
-
-  // Scroll-idle safety net (~150ms after scroll settles) + hashchange + resize
   let idleTimer = 0;
   const scheduleRevealSweep = () => {
     window.clearTimeout(idleTimer);
@@ -66,11 +191,11 @@ export function startScroll(reducedMotion: boolean): () => void {
   };
 
   const onResize = () => {
+    refreshAllCachedBounds();
     lenis?.resize();
     forceRevealInViewport();
   };
 
-  // Delegated anchor click handler for in-page # links so all jumps go through scrollToHash
   const onDocClick = (e: MouseEvent) => {
     const anchor = (e.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a[href]');
     if (!anchor) return;
@@ -90,7 +215,6 @@ export function startScroll(reducedMotion: boolean): () => void {
   window.addEventListener('hashchange', onHashChange);
   document.addEventListener('click', onDocClick);
 
-  // Handle initial hash if page landed directly on /#studio etc.
   if (window.location.hash) {
     requestAnimationFrame(() => scrollToHash(window.location.hash, true));
   }
@@ -98,20 +222,26 @@ export function startScroll(reducedMotion: boolean): () => void {
   return () => {
     cancelAnimationFrame(raf);
     window.clearTimeout(idleTimer);
+    window.clearTimeout(scrollIdleResetTimer);
     window.removeEventListener('scroll', scheduleRevealSweep);
     window.removeEventListener('resize', onResize);
     window.removeEventListener('hashchange', onHashChange);
     document.removeEventListener('click', onDocClick);
-    ro?.disconnect();
+    sharedResizeObserver?.disconnect();
+    sharedResizeObserver = null;
     lenis?.destroy();
     lenis = null;
   };
 }
 
-export function onFrame(fn: Tick): () => void {
-  subscribers.add(fn);
+export function onFrame(fn: Tick, boundsEl?: HTMLElement | null): () => void {
+  const entry: SubscriberEntry = { fn, boundsEl, wasVisible: true };
+  if (boundsEl) {
+    registerBounds(boundsEl);
+  }
+  subscribers.add(entry);
   return () => {
-    subscribers.delete(fn);
+    subscribers.delete(entry);
   };
 }
 
@@ -122,6 +252,7 @@ export function getScrollSubscriberCount(): number {
 /** Smooth-scrolls to an in-page hash like `#studio`, or to the top for `#top`. */
 export function scrollToHash(hash: string, immediate = false) {
   if (!hash || hash === '#') return;
+  refreshAllCachedBounds();
   lenis?.resize();
 
   const target = hash === '#top' ? 0 : document.querySelector<HTMLElement>(hash);
@@ -151,9 +282,7 @@ export function scrollToHash(hash: string, immediate = false) {
   if (typeof window !== 'undefined' && hash !== '#top') {
     try {
       history.replaceState(null, '', hash);
-    } catch {
-      // Ignore history restrictions
-    }
+    } catch {}
   } else if (typeof window !== 'undefined' && hash === '#top') {
     try {
       history.replaceState(null, '', window.location.pathname + window.location.search);

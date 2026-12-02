@@ -1,15 +1,15 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GarmentModelInstance, GarmentType } from '@/components/studio/garments/types';
 import { loadGarmentModel } from '@/components/studio/garments/ModelLoader';
 import { renderUVTexture, TextItem } from '@/components/studio/utils/textureGenerator';
 import { BrandLoader } from '@/components/ui/BrandLoader';
-import { Cap, Hoodie, Tee } from './Garments';
+import { getQualityProfile, subscribeQuality } from '@/lib/adaptiveQuality';
+import { acquireWebGLSlot, canAcquireWebGLSlot, releaseWebGLSlot } from '@/lib/webglBudget';
 import { registerPerfRenderer } from '@/lib/perfTelemetry';
-
-let showcaseSeq = 0;
+import { Cap, Hoodie, Tee } from './Garments';
 
 interface Garment3DShowcaseProps {
   garmentType: GarmentType;
@@ -18,6 +18,8 @@ interface Garment3DShowcaseProps {
   textColor?: string;
   autoRotate?: boolean;
   initialYaw?: number;
+  preferLive?: boolean;
+  budgetPriority?: number;
   className?: string;
 }
 
@@ -27,68 +29,137 @@ export function Garment3DShowcase({
   labelText = 'PRINTREVE',
   textColor = '#35e0ff',
   autoRotate = true,
-  initialYaw = 0.436, // ~25 deg front 3/4 view
+  initialYaw = 0.436,
+  preferLive = true,
+  budgetPriority = 2,
   className = 'w-full h-full',
 }: Garment3DShowcaseProps) {
+  const reactId = useId();
+  const slotId = `showcase-${garmentType}-${reactId}`;
+  const rootRef = useRef<HTMLDivElement>(null);
   const mountRef = useRef<HTMLDivElement>(null);
-  const [isVisible, setIsVisible] = useState(false);
+
+  const [isNear, setIsNear] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [contextLost, setContextLost] = useState(false);
+  const [slotActive, setSlotActive] = useState(false);
+  const [posterUrl, setPosterUrl] = useState<string | null>(null);
+  const isInViewRef = useRef(true);
+  const colorHexRef = useRef(colorHex);
+  colorHexRef.current = colorHex;
+  const modelRef = useRef<GarmentModelInstance | null>(null);
+  const invalidateRef = useRef<(() => void) | null>(null);
 
+  // Near-viewport mount/evict + strict in-view pause observer
   useEffect(() => {
-    const el = mountRef.current;
+    const el = rootRef.current;
     if (!el) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        setIsVisible(entries.some((e) => e.isIntersecting));
-      },
-      { rootMargin: '300px' }
+
+    const nearIo = new IntersectionObserver(
+      (entries) => setIsNear(entries.some((e) => e.isIntersecting)),
+      { rootMargin: '220px 0px' }
     );
-    io.observe(el);
-    return () => io.disconnect();
+    nearIo.observe(el);
+
+    const viewIo = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.some((e) => e.isIntersecting);
+        isInViewRef.current = visible;
+        if (visible) invalidateRef.current?.();
+      },
+      { threshold: 0.01 }
+    );
+    viewIo.observe(el);
+
+    return () => {
+      nearIo.disconnect();
+      viewIo.disconnect();
+    };
   }, []);
 
+  // Budget arbitration: claim WebGL slot when near viewport & preferLive
   useEffect(() => {
+    const wantLive = isNear && preferLive && !contextLost;
+    if (!wantLive) {
+      setSlotActive(false);
+      releaseWebGLSlot(slotId);
+      return;
+    }
+
+    if (!canAcquireWebGLSlot(slotId, budgetPriority)) {
+      setSlotActive(false);
+      return;
+    }
+
+    const release = acquireWebGLSlot(slotId, budgetPriority, () => {
+      setSlotActive(false);
+    });
+    setSlotActive(true);
+
+    return () => {
+      release();
+    };
+  }, [isNear, preferLive, contextLost, slotId, budgetPriority]);
+
+  // Update color cheaply without recreating renderer/model
+  useEffect(() => {
+    if (!labelText && modelRef.current) {
+      modelRef.current.updateColor(colorHex);
+      invalidateRef.current?.();
+    }
+  }, [colorHex, labelText]);
+
+  useEffect(() => {
+    if (!slotActive) return;
     const container = mountRef.current;
-    if (!container || !isVisible) return;
+    if (!container) return;
 
     let active = true;
     const w = container.clientWidth || 360;
     const h = container.clientHeight || 420;
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 100);
+    const camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 100);
     camera.position.set(0, 0, garmentType === 'caps' ? 2.15 : 2.75);
 
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        preserveDrawingBuffer: false,
+      });
     } catch {
       setContextLost(true);
       setIsLoading(false);
       return;
     }
-    const unregisterPerf = registerPerfRenderer(`showcase-${garmentType}-${++showcaseSeq}`, renderer);
-    const onContextLost = (e: Event) => {
-      e.preventDefault();
-      setContextLost(true);
+
+    const applyQuality = () => {
+      const profile = getQualityProfile();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, profile.dprCap));
     };
-    const onContextRestored = () => {
-      setContextLost(false);
-    };
-    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
-    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    applyQuality();
+    const unsubQuality = subscribeQuality(applyQuality);
+
     renderer.setSize(w, h);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.1;
 
+    const unregisterPerf = registerPerfRenderer(slotId, renderer);
+    const onLost = (e: Event) => {
+      e.preventDefault();
+      setContextLost(true);
+    };
+    const onRestored = () => setContextLost(false);
+    renderer.domElement.addEventListener('webglcontextlost', onLost);
+    renderer.domElement.addEventListener('webglcontextrestored', onRestored);
+
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
     scene.add(new THREE.AmbientLight('#ffffff', 1.05));
-
     const key = new THREE.DirectionalLight('#fffbf5', 1.85);
     key.position.set(3, 5, 4);
     scene.add(key);
@@ -103,15 +174,43 @@ export function Garment3DShowcase({
 
     scene.add(new THREE.HemisphereLight('#ffffff', '#1b2030', 0.7));
 
-    const texCanvas = document.createElement('canvas');
-    texCanvas.width = 1024;
-    texCanvas.height = 1024;
-    const dynTex = new THREE.CanvasTexture(texCanvas);
-    dynTex.flipY = false;
-    dynTex.colorSpace = THREE.SRGBColorSpace;
+    let texCanvas: HTMLCanvasElement | null = null;
+    let dynTex: THREE.CanvasTexture | null = null;
+    if (labelText) {
+      texCanvas = document.createElement('canvas');
+      texCanvas.width = 1024;
+      texCanvas.height = 1024;
+      dynTex = new THREE.CanvasTexture(texCanvas);
+      dynTex.flipY = false;
+      dynTex.colorSpace = THREE.SRGBColorSpace;
+    }
 
     let modelInstance: GarmentModelInstance | null = null;
-    let animId = 0;
+    let rafId = 0;
+    let dirty = true;
+    let capturedInitialSnapshot = false;
+
+    const captureSnapshot = () => {
+      if (!active) return;
+      try {
+        renderer.render(scene, camera);
+        const url = renderer.domElement.toDataURL('image/webp', 0.88);
+        if (url && url.length > 100) {
+          setPosterUrl(url);
+        }
+      } catch {
+        // Ignore security/context snapshots if unavailable
+      }
+    };
+
+    const scheduleRender = () => {
+      if (!active || rafId) return;
+      rafId = requestAnimationFrame(tick);
+    };
+    invalidateRef.current = () => {
+      dirty = true;
+      scheduleRender();
+    };
 
     const frameModel = (inst: GarmentModelInstance) => {
       inst.group.position.set(0, 0, 0);
@@ -124,7 +223,7 @@ export function Garment3DShowcase({
       const vFov = THREE.MathUtils.degToRad(camera.fov);
       const aspect = Math.max(0.4, camera.aspect);
       const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
-      const pad = 1.24; // ~12% padding on each edge
+      const pad = 1.24;
       const distV = (size.y * pad) / (2 * Math.tan(vFov / 2));
       const distH = (size.x * pad) / (2 * Math.tan(hFov / 2));
       const dist = Math.max(distV, distH) + size.z * 0.55;
@@ -136,20 +235,30 @@ export function Garment3DShowcase({
       try {
         if (active) setIsLoading(true);
         const instance = await loadGarmentModel(garmentType, {
-          colorHex,
-          texture: labelText ? dynTex : null,
+          colorHex: colorHexRef.current,
+          texture: dynTex,
         });
         if (!active) {
           instance.dispose();
           return;
         }
         modelInstance = instance;
+        modelRef.current = instance;
         instance.group.rotation.set(garmentType === 'caps' ? 0.16 : 0.04, initialYaw, 0);
         scene.add(instance.group);
         frameModel(instance);
-        if (active) setIsLoading(false);
 
-        if (labelText) {
+        // Compile shaders once before first visible frame
+        if (typeof renderer.compileAsync === 'function') {
+          await renderer.compileAsync(scene, camera).catch(() => {});
+        }
+        if (!active) return;
+
+        setIsLoading(false);
+        dirty = true;
+        scheduleRender();
+
+        if (labelText && texCanvas && dynTex) {
           const textItems: TextItem[] = [
             {
               id: 'showcase-txt',
@@ -170,41 +279,70 @@ export function Garment3DShowcase({
           renderUVTexture({
             canvas: texCanvas,
             garmentType,
-            garmentColorHex: colorHex,
+            garmentColorHex: colorHexRef.current,
             artworks: [],
             textItems,
             onRenderComplete: () => {
-              if (!active) return;
+              if (!active || !dynTex) return;
               dynTex.needsUpdate = true;
               instance.updateTexture(dynTex);
               instance.updateColor('#FFFFFF');
+              dirty = true;
+              capturedInitialSnapshot = false;
+              scheduleRender();
             },
           });
         }
       } catch (err) {
         console.error('[Printreve Showcase 3D] Load error:', err);
+        if (active) setIsLoading(false);
       }
     }
 
     initModel();
 
     let lastTime = performance.now();
-    const animate = () => {
-      if (!active) return;
-      animId = requestAnimationFrame(animate);
-      const now = performance.now();
+    const tick = (now: number) => {
+      rafId = 0;
+      if (!active || document.hidden || !isInViewRef.current) return;
+
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
+      const shouldRotate = autoRotate && getQualityProfile().enableAutoRotate;
 
-      if (modelInstance && autoRotate) {
-        const draggingReel = Boolean(container.closest('.is-dragging'));
-        if (!draggingReel) {
-          modelInstance.group.rotation.y += 0.15 * dt; // ~0.15 rad/s slow turntable
+      if (modelInstance && shouldRotate) {
+        modelInstance.group.rotation.y += dt * 0.42;
+        dirty = true;
+      }
+
+      if (dirty && modelInstance) {
+        dirty = false;
+        renderer.render(scene, camera);
+        if (!capturedInitialSnapshot) {
+          capturedInitialSnapshot = true;
+          try {
+            const url = renderer.domElement.toDataURL('image/webp', 0.86);
+            if (url && url.length > 100) setPosterUrl(url);
+          } catch {}
         }
       }
-      renderer.render(scene, camera);
+
+      if (modelInstance && shouldRotate) {
+        rafId = requestAnimationFrame(tick);
+      }
     };
-    animate();
+
+    const onVisibility = () => {
+      if (!document.hidden && isInViewRef.current) {
+        lastTime = performance.now();
+        dirty = true;
+        scheduleRender();
+      } else if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
 
     const ro = new ResizeObserver(() => {
       if (!container) return;
@@ -214,29 +352,42 @@ export function Garment3DShowcase({
       camera.updateProjectionMatrix();
       renderer.setSize(nw, nh);
       if (modelInstance) frameModel(modelInstance);
+      dirty = true;
+      scheduleRender();
     });
     ro.observe(container);
 
     return () => {
+      // Snapshot latest rendered frame before releasing WebGL context so poster-swap looks identical
+      if (modelInstance) captureSnapshot();
       active = false;
-      cancelAnimationFrame(animId);
+      invalidateRef.current = null;
+      modelRef.current = null;
+      if (rafId) cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibility);
       ro.disconnect();
+      unsubQuality();
       if (modelInstance) {
         scene.remove(modelInstance.group);
         modelInstance.dispose();
       }
-      dynTex.dispose();
+      dynTex?.dispose();
+      renderer.domElement.removeEventListener('webglcontextlost', onLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onRestored);
       if (renderer.domElement.parentElement) {
         renderer.domElement.parentElement.removeChild(renderer.domElement);
       }
-      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
-      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       unregisterPerf();
       renderer.dispose();
     };
-  }, [isVisible, garmentType, colorHex, labelText, textColor, autoRotate, initialYaw]);
+  }, [slotActive, garmentType, labelText, textColor, autoRotate, initialYaw, slotId]);
 
-  const poster = (
+  const fallbackPoster = posterUrl ? (
+    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={posterUrl} alt="" className="w-full h-full object-contain" />
+    </div>
+  ) : (
     <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
       <div className="w-[74%] max-w-[260px]">
         {garmentType === 't-shirts' && <Tee color={colorHex} />}
@@ -247,9 +398,9 @@ export function Garment3DShowcase({
   );
 
   return (
-    <div className={`relative ${className}`}>
-      {(!isVisible || contextLost) && poster}
-      {isVisible && !contextLost && isLoading && (
+    <div ref={rootRef} className={`relative ${className}`}>
+      {(!slotActive || contextLost || isLoading) && fallbackPoster}
+      {slotActive && !contextLost && isLoading && !posterUrl && (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
           <BrandLoader compact dark message="Loading 3D..." />
         </div>
