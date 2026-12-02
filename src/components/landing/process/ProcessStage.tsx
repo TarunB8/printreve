@@ -58,7 +58,7 @@ export default function ProcessStage({ progressRef, isInViewRef, onWebGLError, o
       renderer = new THREE.WebGLRenderer({
         antialias: true,
         powerPreference: 'high-performance',
-        alpha: false,
+        alpha: true,
         preserveDrawingBuffer: false,
       });
     } catch {
@@ -160,30 +160,35 @@ export default function ProcessStage({ progressRef, isInViewRef, onWebGLError, o
         };
       };
 
-      const runTimer = window.setTimeout(() => {
-        const frames: ScrubFrameResult[] = [];
-        if (fixedT !== null) {
-          frames.push(analyzeFrame(fixedT));
-        } else {
-          for (let step = 0; step <= 20; step++) {
-            frames.push(analyzeFrame(step * 0.05));
+      let cancelled = false;
+      Promise.all([sceneHandle.ready, sceneHandle.compileAsync().catch(() => {})]).then(() => {
+        if (cancelled) return;
+        window.setTimeout(() => {
+          if (cancelled) return;
+          const frames: ScrubFrameResult[] = [];
+          if (fixedT !== null) {
+            frames.push(analyzeFrame(fixedT));
+          } else {
+            for (let step = 0; step <= 20; step++) {
+              frames.push(analyzeFrame(step * 0.05));
+            }
           }
-        }
-        const flagged = frames.filter((f) => f.flat);
-        window.__printreveScrubTest = {
-          done: true,
-          fixedT,
-          flaggedCount: flagged.length,
-          frames,
-        };
-        if (flagged.length > 0) {
-          console.warn('[Printreve ScrubTest] Flagged flat frames:', flagged);
-        }
-      }, 450);
+          const flagged = frames.filter((f) => f.flat);
+          window.__printreveScrubTest = {
+            done: true,
+            fixedT,
+            flaggedCount: flagged.length,
+            frames,
+          };
+          if (flagged.length > 0) {
+            console.warn('[Printreve ScrubTest] Flagged flat frames:', flagged);
+          }
+        }, 120);
+      });
 
       if (fixedT !== null) {
         return () => {
-          window.clearTimeout(runTimer);
+          cancelled = true;
           sceneHandle.dispose();
           renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
           if (renderer.domElement.parentElement) renderer.domElement.parentElement.removeChild(renderer.domElement);

@@ -25,6 +25,7 @@ export interface ProcessSceneHandle {
   update: (p: number, timeSec: number, pointerX: number, pointerY: number) => void;
   resize: (width: number, height: number) => void;
   compileAsync: () => Promise<void>;
+  ready: Promise<void>;
   inspectFrame: () => ScrubDebugState;
   dispose: () => void;
 }
@@ -34,48 +35,52 @@ export function createProcessScene(
   particleCap: number
 ): ProcessSceneHandle {
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog('#06070a', 7.5, 16);
+  scene.background = null;
+  scene.fog = null;
 
-  const camera = new THREE.PerspectiveCamera(35, 16 / 9, 0.1, 40);
+  const camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.15, 40);
   const artTextures = createArtworkTextures();
 
-  // Studio Lights (reused from DtfScene — NO <Environment>)
-  scene.add(new THREE.AmbientLight('#ffffff', 0.72));
+  // Studio Lights (capped rim <= 1.2, high-contrast neutral key/fill)
+  scene.add(new THREE.AmbientLight('#ffffff', 0.85));
 
-  const keyLight = new THREE.DirectionalLight('#fffbf5', 1.45);
+  const keyLight = new THREE.DirectionalLight('#fffbf5', 1.65);
   keyLight.position.set(3, 5, 4);
   scene.add(keyLight);
 
-  const fillLight = new THREE.DirectionalLight('#e9edf5', 0.65);
+  const fillLight = new THREE.DirectionalLight('#e9edf5', 0.85);
   fillLight.position.set(-4, 2, 3);
   scene.add(fillLight);
 
-  const rimLight = new THREE.DirectionalLight('#35e0ff', 0.9);
+  const rimLight = new THREE.DirectionalLight('#6fd9ff', 0.8);
   rimLight.position.set(0, 4, -4);
   scene.add(rimLight);
 
-  scene.add(new THREE.HemisphereLight('#ffffff', '#0b0d12', 0.55));
+  scene.add(new THREE.HemisphereLight('#ffffff', '#181e2c', 0.65));
 
   // Warm heater PointLight for Beat 4 (Cure)
-  const cureLight = new THREE.PointLight('#ff6a2b', 0, 7.5, 1.5);
-  cureLight.position.set(0, 1.2, 0.4);
+  const cureLight = new THREE.PointLight('#ff6a2b', 0, 6.5, 1.5);
+  cureLight.position.set(0, 1.1, 0.4);
   scene.add(cureLight);
 
-  // Matte dark worktable / heat-press bed
+  // Studio worktable / heat-press bed with crisp platen contrast against #06070a
   const tableMat = new THREE.MeshStandardMaterial({
-    color: '#0e1118',
-    roughness: 0.92,
-    metalness: 0.08,
+    color: '#10141f',
+    roughness: 0.88,
+    metalness: 0.12,
+    side: THREE.FrontSide,
   });
-  const tableMesh = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.14, 3.2), tableMat);
+  const tableMesh = new THREE.Mesh(new THREE.BoxGeometry(3.35, 0.14, 2.4), tableMat);
   tableMesh.position.set(0, -0.08, 0);
+  tableMesh.name = 'Worktable';
   scene.add(tableMesh);
 
   const platenRim = new THREE.Mesh(
-    new THREE.BoxGeometry(3.25, 0.03, 2.45),
-    new THREE.MeshStandardMaterial({ color: '#1b2130', roughness: 0.7, metalness: 0.3 })
+    new THREE.BoxGeometry(3.05, 0.03, 2.25),
+    new THREE.MeshStandardMaterial({ color: '#2b354b', roughness: 0.55, metalness: 0.35, side: THREE.FrontSide })
   );
   platenRim.position.set(0, -0.005, 0);
+  platenRim.name = 'PlatenRim';
   scene.add(platenRim);
 
   // ---------------------------------------------------------------------------
@@ -83,14 +88,22 @@ export function createProcessScene(
   // ---------------------------------------------------------------------------
   const beat1Group = new THREE.Group();
   const cardGlassMat = new THREE.MeshPhysicalMaterial({
-    color: '#121824',
+    color: '#141821',
     transparent: true,
-    opacity: 0.85,
-    roughness: 0.25,
+    opacity: 0.94,
+    roughness: 0.3,
     clearcoat: 0.8,
+    side: THREE.FrontSide,
   });
   const cardGlass = new THREE.Mesh(new THREE.BoxGeometry(1.48, 1.48, 0.03), cardGlassMat);
   beat1Group.add(cardGlass);
+
+  const cardProofBacking = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.32, 1.32),
+    new THREE.MeshBasicMaterial({ color: '#f3efe6', side: THREE.FrontSide })
+  );
+  cardProofBacking.position.z = 0.016;
+  beat1Group.add(cardProofBacking);
 
   const cardArtMat = new THREE.MeshBasicMaterial({
     map: artTextures.cardTexture,
@@ -266,24 +279,26 @@ export function createProcessScene(
   scene.add(powderGroup);
 
   // ---------------------------------------------------------------------------
-  // BEAT 4: Heater Panel + Heat Glow + Shimmer Motes
+  // BEAT 4: Compact Heater Panel + Glow (<=1.5x print size, opacity <= 0.30)
   // ---------------------------------------------------------------------------
   const cureGroup = new THREE.Group();
   const heaterFrame = new THREE.Mesh(
-    new THREE.BoxGeometry(2.9, 0.14, 2.1),
-    new THREE.MeshStandardMaterial({ color: '#1b1e26', metalness: 0.5, roughness: 0.4 })
+    new THREE.BoxGeometry(2.0, 0.1, 1.45),
+    new THREE.MeshStandardMaterial({ color: '#242b38', metalness: 0.45, roughness: 0.45, side: THREE.FrontSide })
   );
+  heaterFrame.name = 'HeaterFrame';
   cureGroup.add(heaterFrame);
 
   const heaterGridMat = new THREE.MeshStandardMaterial({
-    color: '#ff4d00',
+    color: '#ff5c1a',
     emissive: '#ff5500',
-    emissiveIntensity: 0.2,
+    emissiveIntensity: 0.3,
     roughness: 0.4,
+    side: THREE.FrontSide,
   });
-  const heaterCoils = new THREE.Mesh(new THREE.PlaneGeometry(2.55, 1.75), heaterGridMat);
+  const heaterCoils = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 1.15), heaterGridMat);
   heaterCoils.rotation.x = Math.PI / 2;
-  heaterCoils.position.y = -0.075;
+  heaterCoils.position.y = -0.055;
   cureGroup.add(heaterCoils);
 
   const glowPlaneMat = new THREE.MeshBasicMaterial({
@@ -292,24 +307,26 @@ export function createProcessScene(
     opacity: 0,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
+    side: THREE.FrontSide,
   });
-  const glowPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 1.9), glowPlaneMat);
+  const glowPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.5), glowPlaneMat);
   glowPlane.rotation.x = -Math.PI / 2;
   glowPlane.position.y = 0.04;
   scene.add(glowPlane);
 
-  cureGroup.position.set(0, 1.9, 0);
+  cureGroup.position.set(0, 1.75, 0);
   scene.add(cureGroup);
 
   // ---------------------------------------------------------------------------
-  // BEAT 5: Existing Tee GLB Model + Upper Heat-Press Platen + Steam Puffs
+  // BEAT 5: Existing Tee GLB Model + Compact Upper Platen + Steam Puffs
   // ---------------------------------------------------------------------------
   const pressGroup = new THREE.Group();
   const upperPlaten = new THREE.Mesh(
-    new THREE.BoxGeometry(2.6, 0.16, 2.1),
-    new THREE.MeshStandardMaterial({ color: '#272d3a', metalness: 0.55, roughness: 0.35 })
+    new THREE.BoxGeometry(1.9, 0.12, 1.45),
+    new THREE.MeshStandardMaterial({ color: '#2c3445', metalness: 0.5, roughness: 0.38, side: THREE.FrontSide })
   );
-  upperPlaten.position.set(0, 1.9, 0);
+  upperPlaten.name = 'UpperPlaten';
+  upperPlaten.position.set(0, 1.75, 0);
   pressGroup.add(upperPlaten);
 
   // Steam puffs around platen edges
@@ -345,7 +362,7 @@ export function createProcessScene(
 
   let teeModel: GarmentModelInstance | null = null;
   let disposed = false;
-  loadGarmentModel('t-shirts', { colorHex: '#181c24', texture: null })
+  const ready = loadGarmentModel('t-shirts', { colorHex: '#d8d4ca', texture: null })
     .then((inst) => {
       if (disposed) {
         inst.dispose();
@@ -395,13 +412,13 @@ export function createProcessScene(
       scanGridMat.opacity = k1Scan > 0.01 && k1Scan < 0.99 ? 0.85 * (1 - k1Out) : 0;
     }
 
-    // BEAT 2: Print on film (0.20 - 0.42)
-    const filmEnter = easeInOutCubic(range(p, 0.18, 0.25));
-    const k2 = range(p, 0.23, 0.41);
-    const printerVis = p >= 0.19 && p <= 0.45;
+    // BEAT 2: Print on film (0.15 - 0.42)
+    const filmEnter = easeInOutCubic(range(p, 0.15, 0.22));
+    const k2 = range(p, 0.21, 0.41);
+    const printerVis = p >= 0.15 && p <= 0.45;
     printerGroup.visible = printerVis;
     if (printerVis) {
-      const drop = easeInOutCubic(range(p, 0.19, 0.23));
+      const drop = easeInOutCubic(range(p, 0.15, 0.21));
       const lift = easeInOutCubic(range(p, 0.4, 0.45));
       printerGroup.position.y = lerp(1.1, 0, drop) + lift * 1.2;
       // Multiple passes across film as k2 advances
@@ -465,10 +482,10 @@ export function createProcessScene(
     const cureOut = easeInOutCubic(range(p, 0.74, 0.79));
     const cureActive = Math.max(0, cureIn - cureOut);
     cureGroup.visible = p >= 0.58 && p <= 0.8;
-    cureGroup.position.y = lerp(1.9, 0.55, cureActive);
-    heaterGridMat.emissiveIntensity = 0.25 + cureActive * 2.2;
-    cureLight.intensity = cureActive * 4.2;
-    glowPlaneMat.opacity = cureActive * 0.32;
+    cureGroup.position.y = lerp(1.75, 0.52, cureActive);
+    heaterGridMat.emissiveIntensity = 0.3 + cureActive * 1.9;
+    cureLight.intensity = cureActive * 3.6;
+    glowPlaneMat.opacity = Math.min(0.28, cureActive * 0.28);
 
     // BEAT 5: Press & Peel on existing Tee GLB (0.76 - 1.0)
     const teeEnter = easeInOutCubic(range(p, 0.76, 0.82));
@@ -497,13 +514,13 @@ export function createProcessScene(
     }
 
     if (teeHolder.visible) {
-      const heroLift = easeInOutCubic(range(p, 0.91, 0.96));
-      teeHolder.position.set(0, lerp(0.18, 0.62, heroLift), 0);
+      const heroLift = easeInOutCubic(range(p, 0.9, 0.96));
+      teeHolder.position.set(0, lerp(0.18, 0.58, heroLift), 0);
       teeHolder.rotation.x = lerp(-Math.PI / 2, 0, heroLift);
       teeHolder.rotation.y = heroLift > 0.2 ? (timeSec * 0.22 * heroLift) : 0;
       teeHolder.scale.setScalar(teeEnter);
       // Reveal transferred full-colour artwork on chest after press
-      chestArtMat.opacity = easeInOutCubic(range(p, 0.85, 0.89));
+      chestArtMat.opacity = easeInOutCubic(range(p, 0.84, 0.88));
     }
 
     renderer.render(scene, camera);
@@ -577,5 +594,5 @@ export function createProcessScene(
     speckMat.dispose();
   };
 
-  return { update, resize, compileAsync, inspectFrame, dispose };
+  return { update, resize, compileAsync, ready, inspectFrame, dispose };
 }

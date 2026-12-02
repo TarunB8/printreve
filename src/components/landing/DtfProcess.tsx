@@ -44,7 +44,6 @@ export function DtfProcess() {
   const readyCaptionRef = useRef<HTMLDivElement>(null);
   const letterboxTopRef = useRef<HTMLDivElement>(null);
   const letterboxBottomRef = useRef<HTMLDivElement>(null);
-  const beatFlashRef = useRef<HTMLDivElement>(null);
 
   const progressRef = useRef(0);
   const isInViewRef = useRef(false);
@@ -129,12 +128,6 @@ export function DtfProcess() {
       if (activeStep !== current) {
         current = activeStep;
         setLeg(activeStep);
-        if (beatFlashRef.current) {
-          beatFlashRef.current.style.opacity = '0.16';
-          window.setTimeout(() => {
-            if (beatFlashRef.current) beatFlashRef.current.style.opacity = '0';
-          }, 120);
-        }
       }
 
       const letterbox = range(p, 0.16, 0.24) * (1 - range(p, 0.94, 0.99));
@@ -265,24 +258,18 @@ export function DtfProcess() {
                 }}
               />
               <div aria-hidden="true" className="film-grain-overlay pointer-events-none absolute inset-0" />
-              {/* Cinematic letterbox bars & beat transition flash (compositor-only) */}
+              {/* Thin cinematic letterbox bars (<=4% height, #06070a, no cyan overlay) */}
               <div
                 ref={letterboxTopRef}
                 aria-hidden="true"
-                className="pointer-events-none absolute top-0 inset-x-0 h-5 bg-black/85 origin-top"
+                className="pointer-events-none absolute top-0 inset-x-0 h-3.5 bg-[#06070a] origin-top"
                 style={{ transform: 'scaleY(0)' }}
               />
               <div
                 ref={letterboxBottomRef}
                 aria-hidden="true"
-                className="pointer-events-none absolute bottom-0 inset-x-0 h-5 bg-black/85 origin-bottom"
+                className="pointer-events-none absolute bottom-0 inset-x-0 h-3.5 bg-[#06070a] origin-bottom"
                 style={{ transform: 'scaleY(0)' }}
-              />
-              <div
-                ref={beatFlashRef}
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-[#35e0ff] transition-opacity duration-200"
-                style={{ opacity: 0 }}
               />
 
               {/* HUD Corner Brackets + REC Timecode + Heat Press Counter */}
