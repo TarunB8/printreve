@@ -38,6 +38,10 @@ export function onFrame(fn: Tick): () => void {
   };
 }
 
+export function getScrollSubscriberCount(): number {
+  return subscribers.size;
+}
+
 /** Smooth-scrolls to an in-page hash like `#studio`, or to the top for `#top`. */
 export function scrollToHash(hash: string) {
   const target = hash === '#top' ? 0 : document.querySelector<HTMLElement>(hash);

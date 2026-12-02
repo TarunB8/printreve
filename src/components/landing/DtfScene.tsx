@@ -6,6 +6,7 @@ import { GarmentModelInstance, GarmentType } from '@/components/studio/garments/
 import { loadGarmentModel } from '@/components/studio/garments/ModelLoader';
 import { ArtworkItem, TextItem, renderUVTexture } from '@/components/studio/utils/textureGenerator';
 import { BrandLoader } from '@/components/ui/BrandLoader';
+import { registerPerfRenderer } from '@/lib/perfTelemetry';
 
 export type DtfGarment = 'tee' | 'hoodie' | 'cap';
 export type DtfPrintSide = 'front' | 'back';
@@ -76,6 +77,7 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
         alpha: true,
         preserveDrawingBuffer: true,
       });
+      const unregisterPerf = registerPerfRenderer('studio-preview', renderer);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(w, h);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -140,6 +142,7 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
         if (renderer.domElement.parentElement) {
           renderer.domElement.parentElement.removeChild(renderer.domElement);
         }
+        unregisterPerf();
         renderer.dispose();
       };
     }, []);

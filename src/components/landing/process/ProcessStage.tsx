@@ -3,6 +3,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { createProcessScene, ProcessSceneHandle } from './ProcessScene';
+import { registerPerfRenderer } from '@/lib/perfTelemetry';
 
 interface ProcessStageProps {
   progressRef: React.MutableRefObject<number>;
@@ -37,6 +38,7 @@ export default function ProcessStage({
       onWebGLError?.();
       return;
     }
+    const unregisterPerf = registerPerfRenderer('process-stage', renderer);
 
     const maxDpr = isMobile ? 1.25 : 1.5;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
@@ -82,6 +84,7 @@ export default function ProcessStage({
       if (renderer.domElement.parentElement) {
         renderer.domElement.parentElement.removeChild(renderer.domElement);
       }
+      unregisterPerf();
       renderer.dispose();
     };
   }, [progressRef, isInViewRef, onWebGLError]);

@@ -6,6 +6,9 @@ import { GarmentModelInstance, GarmentType } from '@/components/studio/garments/
 import { loadGarmentModel } from '@/components/studio/garments/ModelLoader';
 import { renderUVTexture, TextItem } from '@/components/studio/utils/textureGenerator';
 import { BrandLoader } from '@/components/ui/BrandLoader';
+import { registerPerfRenderer } from '@/lib/perfTelemetry';
+
+let showcaseSeq = 0;
 
 interface Garment3DShowcaseProps {
   garmentType: GarmentType;
@@ -56,6 +59,7 @@ export function Garment3DShowcase({
     camera.position.set(0, 0, garmentType === 'caps' ? 2.15 : 2.75);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    const unregisterPerf = registerPerfRenderer(`showcase-${garmentType}-${++showcaseSeq}`, renderer);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(w, h);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -207,6 +211,7 @@ export function Garment3DShowcase({
       if (renderer.domElement.parentElement) {
         renderer.domElement.parentElement.removeChild(renderer.domElement);
       }
+      unregisterPerf();
       renderer.dispose();
     };
   }, [isVisible, garmentType, colorHex, labelText, textColor, autoRotate, initialYaw]);
