@@ -33,9 +33,14 @@ export function DtfContact() {
       <div className="max-w-[1160px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
         {/* Left */}
         <div className="lg:col-span-6 space-y-6">
-          <p data-eyebrow-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
-            {contact.eyebrow}
-          </p>
+          <div className="flex items-center gap-3">
+            <p data-eyebrow-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
+              {contact.eyebrow}
+            </p>
+            <span aria-hidden="true" className="font-mono text-[11px] tracking-[0.18em] text-[var(--ink-muted)]/70">
+              10 / 10
+            </span>
+          </div>
           <h2 id="contact-title" data-word-heading className="font-michroma text-dtf-display text-[var(--ink-primary)]">
             {contact.heading}
           </h2>

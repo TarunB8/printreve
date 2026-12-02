@@ -51,9 +51,11 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
     const garmentGroupRef = useRef<THREE.Group | null>(null);
     const textureCanvasRef = useRef<HTMLCanvasElement | null>(null);
     const dynamicTextureRef = useRef<THREE.CanvasTexture | null>(null);
-    const invalidateRef = useRef<(() => void) | null>(null);
+    const invalidateRef = useRef<((spinMs?: number) => void) | null>(null);
     const colorHexRef = useRef(colorHex);
     colorHexRef.current = colorHex;
+    const colorLerpActiveRef = useRef(false);
+    const targetThreeColorRef = useRef(new THREE.Color(colorHex));
     const onSnapshotRef = useRef(onSnapshot);
     onSnapshotRef.current = onSnapshot;
 
@@ -158,15 +160,36 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
         rafId = 0;
         if (!active || document.hidden || !isInViewRef.current) return;
         const now = performance.now();
+        let keepAnimating = false;
         if (now < spinUntil && garmentGroupRef.current && !draggingRef.current) {
-          garmentGroupRef.current.rotation.y += 0.04;
+          const rem = Math.min(1, (spinUntil - now) / 550);
+          garmentGroupRef.current.rotation.y += 0.045 * rem;
           dirty = true;
+          keepAnimating = true;
+        }
+        if (colorLerpActiveRef.current && modelInstanceRef.current) {
+          const targetCol = targetThreeColorRef.current;
+          let stillLerping = false;
+          modelInstanceRef.current.materials.forEach((m) => {
+            m.color.lerp(targetCol, 0.22);
+            if (
+              Math.abs(m.color.r - targetCol.r) +
+                Math.abs(m.color.g - targetCol.g) +
+                Math.abs(m.color.b - targetCol.b) >
+              0.015
+            ) {
+              stillLerping = true;
+            }
+          });
+          colorLerpActiveRef.current = stillLerping;
+          dirty = true;
+          if (stillLerping) keepAnimating = true;
         }
         if (dirty) {
           dirty = false;
           renderer.render(scene, camera);
         }
-        if (now < spinUntil && garmentGroupRef.current && !draggingRef.current) {
+        if (keepAnimating) {
           rafId = requestAnimationFrame(renderOnce);
         }
       };
@@ -216,9 +239,9 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
       };
     }, []);
 
-    // Trigger re-render when viewport comes back in view
+    // Trigger subtle spin-in settle when section enters viewport
     useEffect(() => {
-      if (isInView) invalidateRef.current?.();
+      if (isInView) invalidateRef.current?.(550);
     }, [isInView]);
 
     // 2. Load Realistic GLB Model (cached cleanly via ModelLoader)
@@ -342,7 +365,8 @@ const DtfScene = forwardRef<DtfSceneRef, DtfSceneProps>(
       const hasGraphics = artworks.length > 0 || textItems.length > 0;
       if (!hasGraphics) {
         model.updateTexture(null as unknown as THREE.CanvasTexture);
-        model.updateColor(colorHex);
+        targetThreeColorRef.current.set(colorHex);
+        colorLerpActiveRef.current = true;
         invalidateRef.current?.();
         return;
       }

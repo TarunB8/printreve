@@ -73,6 +73,9 @@ function detectInitialTier(): QualityTier {
 export function getQualityTier(): QualityTier {
   if (currentTier === null) {
     currentTier = detectInitialTier();
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-quality', currentTier);
+    }
   }
   return currentTier;
 }
@@ -84,6 +87,9 @@ export function getQualityProfile(): QualityProfile {
 export function setQualityTier(tier: QualityTier) {
   if (currentTier === tier) return;
   currentTier = tier;
+  if (typeof document !== 'undefined') {
+    document.documentElement.setAttribute('data-quality', tier);
+  }
   try {
     sessionStorage.setItem(STORAGE_KEY, tier);
   } catch {}

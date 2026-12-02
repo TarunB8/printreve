@@ -137,7 +137,10 @@ export function DtfProductReel() {
       if (Math.abs(smoothed - lastSmoothed) < 0.25 && lastCount !== -1) return;
       lastSmoothed = smoothed;
 
-      track.style.transform = `translate3d(${-smoothed.toFixed(1)}px, 0, 0)`;
+      // Velocity-proportional skewX (±4 deg max, compositor-only) + 3D perspective depth
+      const rawSkew = clamp(frame.velocity * -1.4 + velRef.current * -0.18, -4, 4);
+      const skew = Math.abs(rawSkew) < 0.08 ? 0 : rawSkew;
+      track.style.transform = `translate3d(${-smoothed.toFixed(1)}px, 0, 0) skewX(${skew.toFixed(2)}deg)`;
 
       const focusCenter = vpWidth * 0.42;
       let nearest = 0;
@@ -148,8 +151,10 @@ export function DtfProductReel() {
         const centerX = (cardCenters[i] ?? 0) - smoothed;
         const off = (centerX - focusCenter) / Math.max(1, vpWidth);
         const a = clamp(Math.abs(off) * 1.15);
-        card.style.opacity = (1 - a * 0.55).toFixed(3);
-        card.style.transform = `scale(${(1 - a * 0.05).toFixed(4)})`;
+        const rotY = clamp(-off * 12, -6, 6);
+        const zShift = -a * 40;
+        card.style.opacity = (1 - a * 0.52).toFixed(3);
+        card.style.transform = `perspective(1000px) rotateY(${rotY.toFixed(2)}deg) translate3d(0, 0, ${zShift.toFixed(1)}px) scale(${(1 - a * 0.05).toFixed(4)})`;
         if (Math.abs(off) < best) {
           best = Math.abs(off);
           nearest = i;
@@ -267,9 +272,14 @@ export function DtfProductReel() {
     >
       <div className="sticky top-0 flex h-screen-s flex-col justify-center overflow-hidden pt-20 md:flex-row md:items-center md:pt-0">
         <div className="relative z-20 shrink-0 bg-[var(--page-bg)] px-4 sm:px-6 md:w-[34vw] md:pl-[6vw] md:pr-8">
-          <p className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase" data-reveal>
-            {intro.eyebrow}
-          </p>
+          <div className="flex items-center justify-between gap-3">
+            <p className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase" data-reveal>
+              {intro.eyebrow}
+            </p>
+            <span aria-hidden="true" className="font-mono text-[11px] tracking-[0.18em] text-[var(--ink-muted)]/70">
+              03 / 10
+            </span>
+          </div>
           <h2 id="range-title" className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)]" data-reveal>
             {intro.heading}
           </h2>
@@ -349,7 +359,13 @@ export function DtfProductReel() {
               >
                 <Link href={entry.href} draggable={false} className="group block">
                   <div className="relative aspect-[4/5] overflow-hidden rounded-2xl glass-dark-card p-4 flex items-center justify-center">
-                    <span className="absolute top-3.5 left-3.5 z-10 rounded-full bg-[#171717] px-3 py-1 font-mono text-[0.625rem] tracking-[0.14em] text-white uppercase">
+                    <span
+                      className={`absolute top-3.5 left-3.5 z-10 rounded-full px-3 py-1 font-mono text-[0.625rem] tracking-[0.14em] uppercase transition-all duration-300 ${
+                        activeCardIdx === i
+                          ? 'bg-[var(--brand-accent)] text-white translate-y-0'
+                          : 'bg-[#171717] text-white'
+                      }`}
+                    >
                       {entry.soon ? 'COMING SOON' : entry.tag}
                     </span>
                     <span className="absolute bottom-3.5 right-3.5 z-10 rounded-full bg-white/90 px-2.5 py-1 font-mono text-[10px] text-[#D97745] font-semibold border border-[rgba(23,23,23,0.08)] shadow-xs opacity-90 group-hover:opacity-100 transition-opacity">

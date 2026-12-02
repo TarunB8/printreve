@@ -42,6 +42,9 @@ export function DtfProcess() {
   const tempBarRef = useRef<HTMLSpanElement>(null);
   const recRef = useRef<HTMLSpanElement>(null);
   const readyCaptionRef = useRef<HTMLDivElement>(null);
+  const letterboxTopRef = useRef<HTMLDivElement>(null);
+  const letterboxBottomRef = useRef<HTMLDivElement>(null);
+  const beatFlashRef = useRef<HTMLDivElement>(null);
 
   const progressRef = useRef(0);
   const isInViewRef = useRef(false);
@@ -73,7 +76,7 @@ export function DtfProcess() {
       (entries) => {
         setNearViewport(entries.some((e) => e.isIntersecting));
       },
-      { rootMargin: '400px 0px' }
+      { rootMargin: '180px 0px' }
     );
     mountIo.observe(el);
 
@@ -118,6 +121,20 @@ export function DtfProcess() {
       if (activeStep !== current) {
         current = activeStep;
         setLeg(activeStep);
+        if (beatFlashRef.current) {
+          beatFlashRef.current.style.opacity = '0.16';
+          window.setTimeout(() => {
+            if (beatFlashRef.current) beatFlashRef.current.style.opacity = '0';
+          }, 120);
+        }
+      }
+
+      const letterbox = range(p, 0.16, 0.24) * (1 - range(p, 0.94, 0.99));
+      if (letterboxTopRef.current) {
+        letterboxTopRef.current.style.transform = `scaleY(${letterbox.toFixed(3)})`;
+      }
+      if (letterboxBottomRef.current) {
+        letterboxBottomRef.current.style.transform = `scaleY(${letterbox.toFixed(3)})`;
       }
 
       if (!use3D) {
@@ -178,9 +195,14 @@ export function DtfProcess() {
         {/* Header Row */}
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase" data-reveal>
-              {process.eyebrow}
-            </p>
+            <div className="flex items-center gap-3">
+              <p className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase" data-reveal>
+                {process.eyebrow}
+              </p>
+              <span aria-hidden="true" className="font-mono text-[11px] tracking-[0.18em] text-[var(--ink-muted)]/70">
+                04 / 10
+              </span>
+            </div>
             <h2
               id="process-title"
               className="mt-1.5 max-w-[26ch] font-michroma text-[clamp(1.25rem,2.6vw,2.2rem)] leading-tight text-[var(--ink-primary)]"
@@ -235,6 +257,25 @@ export function DtfProcess() {
                 }}
               />
               <div aria-hidden="true" className="film-grain-overlay pointer-events-none absolute inset-0" />
+              {/* Cinematic letterbox bars & beat transition flash (compositor-only) */}
+              <div
+                ref={letterboxTopRef}
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 inset-x-0 h-5 bg-black/85 origin-top"
+                style={{ transform: 'scaleY(0)' }}
+              />
+              <div
+                ref={letterboxBottomRef}
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-0 inset-x-0 h-5 bg-black/85 origin-bottom"
+                style={{ transform: 'scaleY(0)' }}
+              />
+              <div
+                ref={beatFlashRef}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-[#35e0ff] transition-opacity duration-200"
+                style={{ opacity: 0 }}
+              />
 
               {/* HUD Corner Brackets + REC Timecode + Heat Press Counter */}
               <div

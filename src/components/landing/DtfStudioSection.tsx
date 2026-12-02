@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { studio } from '@/content/dtfLanding';
-import { acquireWebGLSlot, canAcquireWebGLSlot, releaseWebGLSlot } from '@/lib/webglBudget';
+import { acquireWebGLSlot, canAcquireWebGLSlot, releaseWebGLSlot, subscribeSlotChange } from '@/lib/webglBudget';
 import { buildWhatsAppUrl } from '@/lib/whatsapp';
 import { Cap, Hoodie, Tee } from './Garments';
 import type { DtfGarment, DtfPrintSide, DtfSceneRef } from './DtfScene';
@@ -50,20 +50,30 @@ export function DtfStudioSection() {
   const [selectedSizes, setSelectedSizes] = useState<string[]>(['M', 'L', 'XL']);
   const [quantity, setQuantity] = useState(25);
 
+  const isNearRef = useRef(false);
+
   useEffect(() => {
     const el = sectionRef.current;
     if (!el) return;
+
+    const tryMount = () => {
+      if (isNearRef.current && canAcquireWebGLSlot('landing-studio-preview', 3)) {
+        setShouldMount3D(true);
+      }
+    };
+
     const nearIo = new IntersectionObserver(
       (entries) => {
         const near = entries.some((e) => e.isIntersecting);
+        isNearRef.current = near;
         if (!near) {
           setShouldMount3D(false);
           releaseWebGLSlot('landing-studio-preview');
-        } else if (canAcquireWebGLSlot('landing-studio-preview', 3)) {
-          setShouldMount3D(true);
+        } else {
+          tryMount();
         }
       },
-      { rootMargin: '320px 0px' }
+      { rootMargin: '240px 0px' }
     );
     nearIo.observe(el);
 
@@ -73,9 +83,12 @@ export function DtfStudioSection() {
     );
     viewIo.observe(el);
 
+    const unsubBudget = subscribeSlotChange(tryMount);
+
     return () => {
       nearIo.disconnect();
       viewIo.disconnect();
+      unsubBudget();
       releaseWebGLSlot('landing-studio-preview');
     };
   }, []);
@@ -146,9 +159,14 @@ export function DtfStudioSection() {
       <div className="max-w-[1200px] mx-auto">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
           <div>
-            <p data-eyebrow-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
-              {studio.eyebrow}
-            </p>
+            <div className="flex items-center gap-3">
+              <p data-eyebrow-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
+                {studio.eyebrow}
+              </p>
+              <span aria-hidden="true" className="font-mono text-[11px] tracking-[0.18em] text-[var(--ink-muted)]/70">
+                06 / 10
+              </span>
+            </div>
             <h2 id="studio-title" data-word-heading className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)]">
               {studio.heading}
             </h2>

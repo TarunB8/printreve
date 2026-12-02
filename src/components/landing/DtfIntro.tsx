@@ -16,9 +16,14 @@ export function DtfIntro() {
         className="seam-wipe pointer-events-none absolute top-[14svh] inset-x-0 h-[1px] bg-gradient-to-r from-[var(--brand-accent)] via-[#ff3d9a]/40 to-transparent"
       />
       <div className="max-w-[1120px] mx-auto">
-        <p data-eyebrow-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
-          {intro.eyebrow}
-        </p>
+        <div className="flex items-center justify-between gap-4">
+          <p data-eyebrow-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
+            {intro.eyebrow}
+          </p>
+          <span aria-hidden="true" className="font-mono text-[11px] tracking-[0.18em] text-[var(--ink-muted)]/70">
+            02 / 10
+          </span>
+        </div>
         <h2
           data-word-heading
           className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)] max-w-[16ch]"

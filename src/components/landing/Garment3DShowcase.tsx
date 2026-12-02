@@ -7,7 +7,7 @@ import { loadGarmentModel } from '@/components/studio/garments/ModelLoader';
 import { renderUVTexture, TextItem } from '@/components/studio/utils/textureGenerator';
 import { BrandLoader } from '@/components/ui/BrandLoader';
 import { getQualityProfile, subscribeQuality } from '@/lib/adaptiveQuality';
-import { acquireWebGLSlot, canAcquireWebGLSlot, releaseWebGLSlot } from '@/lib/webglBudget';
+import { acquireWebGLSlot, canAcquireWebGLSlot, releaseWebGLSlot, subscribeSlotChange } from '@/lib/webglBudget';
 import { registerPerfRenderer } from '@/lib/perfTelemetry';
 import { Cap, Hoodie, Tee } from './Garments';
 
@@ -57,7 +57,7 @@ export function Garment3DShowcase({
 
     const nearIo = new IntersectionObserver(
       (entries) => setIsNear(entries.some((e) => e.isIntersecting)),
-      { rootMargin: '220px 0px' }
+      { rootMargin: '80px 0px' }
     );
     nearIo.observe(el);
 
@@ -86,18 +86,25 @@ export function Garment3DShowcase({
       return;
     }
 
-    if (!canAcquireWebGLSlot(slotId, budgetPriority)) {
-      setSlotActive(false);
-      return;
-    }
-
-    const release = acquireWebGLSlot(slotId, budgetPriority, () => {
-      setSlotActive(false);
-    });
-    setSlotActive(true);
+    let cleanupSlot: (() => void) | null = null;
+    const tryClaim = () => {
+      if (cleanupSlot) return;
+      if (!canAcquireWebGLSlot(slotId, budgetPriority)) {
+        setSlotActive(false);
+        return;
+      }
+      cleanupSlot = acquireWebGLSlot(slotId, budgetPriority, () => {
+        cleanupSlot = null;
+        setSlotActive(false);
+      });
+      setSlotActive(true);
+    };
+    tryClaim();
+    const unsubBudget = subscribeSlotChange(tryClaim);
 
     return () => {
-      release();
+      unsubBudget();
+      cleanupSlot?.();
     };
   }, [isNear, preferLive, contextLost, slotId, budgetPriority]);
 

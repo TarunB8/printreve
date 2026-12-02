@@ -15,9 +15,14 @@ export function DtfOrders() {
       <div className="max-w-[1160px] mx-auto">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-12">
           <div>
-            <p data-eyebrow-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
-              {orders.eyebrow}
-            </p>
+            <div className="flex items-center gap-3">
+              <p data-eyebrow-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
+                {orders.eyebrow}
+              </p>
+              <span aria-hidden="true" className="font-mono text-[11px] tracking-[0.18em] text-[var(--ink-muted)]/70">
+                07 / 10
+              </span>
+            </div>
             <h2 id="orders-title" data-word-heading className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)]">
               {orders.heading}
             </h2>
@@ -39,7 +44,7 @@ export function DtfOrders() {
                 data-reveal
                 className={`tilt-card relative rounded-2xl p-[1px] ${
                   tier.featured
-                    ? 'bg-gradient-to-br from-[var(--brand-accent)] via-[#ff3d9a] to-[var(--ink-primary)] shadow-[0_18px_40px_-12px_rgba(217,119,69,0.25)]'
+                    ? 'float-featured bg-gradient-to-br from-[var(--brand-accent)] via-[#ff3d9a] to-[var(--ink-primary)] shadow-[0_14px_30px_-12px_rgba(217,119,69,0.22)]'
                     : 'bg-[var(--hair)]'
                 }`}
               >

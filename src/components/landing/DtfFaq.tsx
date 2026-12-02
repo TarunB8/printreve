@@ -13,9 +13,14 @@ export function DtfFaq() {
       className="relative bg-[var(--page-bg)] py-20 md:py-28 px-4 sm:px-6 md:px-[6vw] border-t border-[var(--hair)]"
     >
       <div className="max-w-[880px] mx-auto">
-        <p data-eyebrow-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
-          {faq.eyebrow}
-        </p>
+        <div className="flex items-center justify-between gap-4">
+          <p data-eyebrow-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
+            {faq.eyebrow}
+          </p>
+          <span aria-hidden="true" className="font-mono text-[11px] tracking-[0.18em] text-[var(--ink-muted)]/70">
+            09 / 10
+          </span>
+        </div>
         <h2 id="faq-title" data-word-heading className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)] mb-10">
           {faq.heading}
         </h2>

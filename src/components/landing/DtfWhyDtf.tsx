@@ -11,9 +11,14 @@ export function DtfWhyDtf() {
     >
       <div className="max-w-[1160px] mx-auto space-y-14">
         <div className="max-w-[46rem]">
-          <p data-eyebrow-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
-            {why.eyebrow}
-          </p>
+          <div className="flex items-center justify-between gap-4">
+            <p data-eyebrow-reveal className="font-mono text-dtf-label text-[var(--brand-accent)] font-semibold uppercase">
+              {why.eyebrow}
+            </p>
+            <span aria-hidden="true" className="font-mono text-[11px] tracking-[0.18em] text-[var(--ink-muted)]/70">
+              05 / 10
+            </span>
+          </div>
           <h2 data-word-heading className="mt-4 font-michroma text-dtf-display text-[var(--ink-primary)]">
             {why.heading}
           </h2>

@@ -7,9 +7,15 @@ interface SlotEntry {
 }
 
 const activeSlots = new Map<string, SlotEntry>();
+const changeListeners = new Set<() => void>();
+
+function notifySlotChange() {
+  changeListeners.forEach((cb) => cb());
+}
 
 function enforceBudget() {
   const max = getQualityProfile().maxWebGLContexts;
+  let evicted = false;
   while (activeSlots.size > max) {
     let lowest: SlotEntry | null = null;
     for (const entry of activeSlots.values()) {
@@ -20,11 +26,20 @@ function enforceBudget() {
     if (!lowest) break;
     activeSlots.delete(lowest.id);
     lowest.evict();
+    evicted = true;
   }
+  if (evicted) notifySlotChange();
 }
 
 if (typeof window !== 'undefined') {
   subscribeQuality(() => enforceBudget());
+}
+
+export function subscribeSlotChange(cb: () => void): () => void {
+  changeListeners.add(cb);
+  return () => {
+    changeListeners.delete(cb);
+  };
 }
 
 /**
@@ -35,7 +50,6 @@ export function acquireWebGLSlot(id: string, priority: number, evict: () => void
   const max = getQualityProfile().maxWebGLContexts;
 
   if (!activeSlots.has(id) && activeSlots.size >= max) {
-    // Evict lowest-priority active slot if our priority is >= theirs (or FIFO equal)
     let lowest: SlotEntry | null = null;
     for (const entry of activeSlots.values()) {
       if (!lowest || entry.priority < lowest.priority) {
@@ -46,7 +60,6 @@ export function acquireWebGLSlot(id: string, priority: number, evict: () => void
       activeSlots.delete(lowest.id);
       lowest.evict();
     } else if (lowest) {
-      // Caller has lower priority than active slots; allow callers to know or stay poster
       return () => {};
     }
   }
@@ -58,6 +71,7 @@ export function acquireWebGLSlot(id: string, priority: number, evict: () => void
     const existing = activeSlots.get(id);
     if (existing && existing.evict === evict) {
       activeSlots.delete(id);
+      notifySlotChange();
     }
   };
 }
@@ -73,5 +87,7 @@ export function canAcquireWebGLSlot(id: string, priority: number): boolean {
 }
 
 export function releaseWebGLSlot(id: string) {
-  activeSlots.delete(id);
+  if (activeSlots.delete(id)) {
+    notifySlotChange();
+  }
 }

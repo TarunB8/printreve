@@ -39,10 +39,10 @@ export default function Footer() {
             Shop
           </h4>
           <ul className="footer-copy space-y-2.5 text-[14px] text-[rgba(23,23,23,0.72)]">
-            <li><Link href="/shop" className="hover:text-[#D97745] transition-colors">All Clothing</Link></li>
-            <li><Link href="/shop/t-shirts" className="hover:text-[#D97745] transition-colors">T-Shirts</Link></li>
-            <li><Link href="/shop/hoodies" className="hover:text-[#D97745] transition-colors">Hoodies</Link></li>
-            <li><Link href="/shop/caps" className="hover:text-[#D97745] transition-colors">Caps</Link></li>
+            <li><Link href="/shop" className="footer-link-draw hover:text-[#D97745] transition-colors">All Clothing</Link></li>
+            <li><Link href="/shop/t-shirts" className="footer-link-draw hover:text-[#D97745] transition-colors">T-Shirts</Link></li>
+            <li><Link href="/shop/hoodies" className="footer-link-draw hover:text-[#D97745] transition-colors">Hoodies</Link></li>
+            <li><Link href="/shop/caps" className="footer-link-draw hover:text-[#D97745] transition-colors">Caps</Link></li>
           </ul>
         </div>
 
@@ -52,10 +52,10 @@ export default function Footer() {
             Support
           </h4>
           <ul className="footer-copy space-y-2.5 text-[14px] text-[rgba(23,23,23,0.72)]">
-            <li><Link href="/studio" className="hover:text-[#D97745] transition-colors">Customise</Link></li>
-            <li><Link href="/bulk-orders" className="hover:text-[#D97745] transition-colors">Bulk Orders</Link></li>
-            <li><Link href="/account" className="hover:text-[#D97745] transition-colors">My Account</Link></li>
-            <li><Link href="/cart" className="hover:text-[#D97745] transition-colors">Cart</Link></li>
+            <li><Link href="/studio" className="footer-link-draw hover:text-[#D97745] transition-colors">Customise</Link></li>
+            <li><Link href="/bulk-orders" className="footer-link-draw hover:text-[#D97745] transition-colors">Bulk Orders</Link></li>
+            <li><Link href="/account" className="footer-link-draw hover:text-[#D97745] transition-colors">My Account</Link></li>
+            <li><Link href="/cart" className="footer-link-draw hover:text-[#D97745] transition-colors">Cart</Link></li>
           </ul>
         </div>
 

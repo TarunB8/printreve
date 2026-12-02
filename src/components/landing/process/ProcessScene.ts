@@ -354,6 +354,14 @@ export function createProcessScene(
   const update = (p: number, timeSec: number, pointerX: number, pointerY: number) => {
     applyCameraRig(camera, p, timeSec, pointerX, pointerY);
 
+    // Beat 4 Heat Press clamp micro impact shake (p = 0.84..0.87)
+    if (p >= 0.84 && p <= 0.875) {
+      const imp = (p - 0.84) / 0.035;
+      const damp = 1 - imp;
+      camera.position.y += Math.sin(imp * Math.PI * 6) * damp * 0.032;
+      camera.position.x += Math.cos(imp * Math.PI * 5) * damp * 0.012;
+    }
+
     // BEAT 1: Artwork (0.04 - 0.22, fades cleanly by 0.24)
     const k1In = easeInOutCubic(range(p, 0.0, 0.1));
     const k1Scan = range(p, 0.05, 0.17);

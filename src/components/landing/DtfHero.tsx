@@ -132,13 +132,13 @@ export function DtfHero() {
       setLayer('backdrop', lerp(0, -4, p), 1, 1);
       setLayer('glow', lerp(10, 0, rise) - exit * 15, lerp(0.9, 1.05, rise), clamp(rise * 1.2) * (1 - exit));
 
-      // Garment rises +30vh -> 0, scales 0.92 -> 1, then drifts up on exit
+      // Garment rises +30vh -> 0 with slow 1.0 -> 1.04 push-in, multi-plane <=8px parallax
       const garmentY = lerp(30, 0, rise) - exit * 30;
-      const garmentScale = lerp(0.92, 1, rise);
+      const garmentScale = lerp(0.92, 1.04, rise);
       setLayer('garment', garmentY, garmentScale, 1 - exit * 0.35);
 
-      // Artwork tracks garment slightly faster on exit (-34vh)
-      const artY = lerp(30, 0, rise) - exit * 34;
+      // Artwork tracks garment slightly faster on exit and subtle 8px foreground parallax
+      const artY = lerp(30, 0, rise) - exit * 34 - p * 0.8;
       setLayer('artwork', artY, garmentScale, 1 - exit * 0.35);
 
       // Printer-head scanline (0.28 - 0.50)
@@ -293,7 +293,7 @@ export function DtfHero() {
           className="absolute inset-0 flex items-center justify-center pointer-events-none"
         >
           <div
-            className="w-[min(78vw,430px)] h-[56vh] md:h-[64vh] rounded-2xl border border-[var(--glass-border)]"
+            className="hero-spec-sweep relative overflow-hidden w-[min(78vw,430px)] h-[56vh] md:h-[64vh] rounded-2xl border border-[var(--glass-border)]"
             style={{
               background:
                 'linear-gradient(135deg, rgba(255,255,255,0.22) 0%, rgba(233,237,245,0.08) 48%, rgba(53,224,255,0.08) 100%)',
@@ -337,6 +337,7 @@ export function DtfHero() {
           </div>
           <div className="flex justify-between items-end gap-4">
             <span>{hero.site}</span>
+            <span aria-hidden="true" className="text-[var(--ink-muted)]/60">01 / 10</span>
             <span className="text-[var(--brand-accent)] font-semibold">Scroll ↓</span>
           </div>
         </div>
