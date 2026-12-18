@@ -44,9 +44,9 @@ const playfair = Playfair_Display({
 });
 
 export const metadata: Metadata = {
-  title: 'Printreve | Custom Apparel, 3D Studio & DTF Printing',
+  title: 'PrintReve | Custom T-Shirts & Hoodies for Teams, Brands & Events',
   description:
-    'Custom Round Neck T-Shirts, Hoodies, and Caps. Design in our real-time 3D Custom Studio, order online with instant pricing, or request bulk quotes.',
+    'Custom printed T-shirts and hoodies with transparent quantity-based pricing, multi-size ordering, direct artwork upload, and optional 3D customization.',
   icons: {
     icon: '/brand/printreve-logo.png',
     shortcut: '/brand/printreve-logo.png',
@@ -62,11 +62,11 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      data-theme="dark"
+      data-theme="light"
       className={`${poppins.variable} ${manrope.variable} ${michroma.variable} ${ibmMono.variable} ${playfair.variable}`}
       suppressHydrationWarning
     >
-      <body className="antialiased min-h-screen flex flex-col bg-[var(--page-bg)] text-[var(--ink-primary)] font-sans selection:bg-[var(--brand-accent)] selection:text-[var(--accent-fg)]">
+      <body className="antialiased min-h-screen flex flex-col bg-[#F7F5F0] text-[#171717] font-sans selection:bg-[#D97745] selection:text-white">
         <ThemeProvider>
           <AuthProvider>
             <CartProvider>

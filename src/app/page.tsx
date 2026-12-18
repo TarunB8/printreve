@@ -1,5 +1,5 @@
-import DtfLandingClient from '@/components/landing/DtfLandingClient';
+import HomeStorefront from '@/components/home/HomeStorefront';
 
 export default function Home() {
-  return <DtfLandingClient />;
+  return <HomeStorefront />;
 }
