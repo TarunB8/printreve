@@ -122,6 +122,7 @@ export interface Product {
   sizes: string[];
   in_stock: boolean;
   inventory_tracking_enabled?: boolean;
+  is_published?: boolean;
   status?: ProductStatus;
   featured?: boolean;
   is_deal?: boolean;
@@ -139,6 +140,7 @@ export interface Product {
 export interface CustomDesignPlacement {
   zone: 'front_chest' | 'front_full' | 'full_front' | 'back' | 'back_neck' | 'back_full' | 'left_chest' | 'center_chest' | 'upper_back' | 'left_sleeve' | 'right_sleeve' | 'front_panel' | 'side_panel' | string;
   artworkUrl?: string;
+  artworkName?: string;
   text?: string;
   fontFamily?: string;
   color?: string;
@@ -171,12 +173,15 @@ export interface CartItem {
   artwork_url?: string;
   printingInstructions?: string;
   tierDiscount?: number;
-  // Custom 3D design specifics
+  // Custom 3D or direct design specifics
   customDetails?: {
     garmentType: ApparelCategory;
     gsm: number;
     colorHex: string;
     fit?: string;
+    placementMode?: string;
+    artworkAfterOrder?: boolean;
+    instructions?: string;
     frontDesign?: CustomDesignPlacement;
     backDesign?: CustomDesignPlacement;
     surcharge: number;
@@ -185,8 +190,10 @@ export interface CartItem {
   // Bulk matrix specifics
   bulkMatrixDetails?: {
     rows: BulkMatrixRow[];
+    sizeBreakdown?: Record<string, number>;
     totalUnits: number;
     slabApplied?: PricingSlab;
+    printingType?: string;
   };
 }
 
