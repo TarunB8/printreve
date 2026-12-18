@@ -21,6 +21,9 @@ import { Product } from '@/types';
 import ProductCard from '@/components/catalog/ProductCard';
 import { HOODIE_VARIETIES, TSHIRT_VARIETIES, resolveMainCategory } from '@/lib/catalogScope';
 import { buildWhatsAppUrl } from '@/lib/whatsapp';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { startScroll } from '@/lib/scroll';
+import { DtfStoryZone } from '@/components/landing/DtfStoryZone';
 
 const HERO_GALLERY = [
   {
@@ -124,6 +127,7 @@ const FAQS = [
 ];
 
 export default function HomeStorefront() {
+  const reducedMotion = useReducedMotion();
   const [tshirts, setTshirts] = useState<Product[]>([]);
   const [hoodies, setHoodies] = useState<Product[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
@@ -131,6 +135,10 @@ export default function HomeStorefront() {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [contactForm, setContactForm] = useState({ name: '', email: '', message: '' });
   const [contactSent, setContactSent] = useState(false);
+
+  useEffect(() => {
+    return startScroll(reducedMotion);
+  }, [reducedMotion]);
 
   useEffect(() => {
     let active = true;
@@ -574,7 +582,7 @@ export default function HomeStorefront() {
       </section>
 
       {/* 10. Why Choose PrintReve */}
-      <section className="max-w-[1260px] mx-auto px-4 sm:px-6 pt-14">
+      <section className="max-w-[1260px] mx-auto px-4 sm:px-6 pt-14 pb-10">
         <div className="mb-6">
           <p className="text-xs font-bold uppercase tracking-wider text-[#D97745]">Why PrintReve</p>
           <h2 className="font-heading text-2xl sm:text-3xl font-bold text-[#171717] mt-1">
@@ -600,6 +608,9 @@ export default function HomeStorefront() {
           })}
         </div>
       </section>
+
+      {/* 10b. Interactive 3D DTF Printing Process Showcase */}
+      <DtfStoryZone />
 
       {/* 12. Frequently Asked Questions */}
       <section id="faq" className="max-w-[1260px] mx-auto px-4 sm:px-6 pt-14">

@@ -788,9 +788,9 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
               1. Choose Your Clothing
             </h2>
 
-            {/* Product Type */}
-            <div className="grid grid-cols-3 gap-2">
-              {(['t-shirts', 'hoodies', 'caps'] as GarmentType[]).map((type) => (
+            {/* Product Type (T-Shirts & Hoodies) */}
+            <div className="grid grid-cols-2 gap-2">
+              {(['t-shirts', 'hoodies'] as GarmentType[]).map((type) => (
                 <button
                   key={type}
                   type="button"
@@ -800,7 +800,7 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
                     : 'bg-[#FAF9F5] text-slate-700 border-slate-200 hover:border-slate-400'
                     }`}
                 >
-                  {type === 't-shirts' ? 'T-Shirt' : type === 'hoodies' ? 'Hoodie' : 'Cap'}
+                  {type === 't-shirts' ? 'T-Shirt' : 'Hoodie'}
                 </button>
               ))}
             </div>

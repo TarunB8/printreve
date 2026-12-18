@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { CartItem } from '@/types';
 import { calculateApparelUnitPrice, PRINTING_CHARGES } from '@/lib/store';
+import { calculateQuantityTierPricing, PLACEMENT_SURCHARGE } from '@/lib/pricing';
 
 export async function POST(request: Request) {
   try {
@@ -16,14 +17,28 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'Cannot proceed with an empty shopping cart.' }, { status: 400 });
     }
 
-    // 1. Fetch published catalogue products to verify availability
+    // 1. Fetch published catalogue products & bulk tiers to verify availability and pricing
     const { data: dbProducts } = await supabase
       .from('products')
-      .select('id, name, slug, base_price, is_published, status');
+      .select('id, name, slug, base_price, is_published, status, inventory_tracking_enabled');
 
     const productMap = new Map<string, any>();
     if (dbProducts) {
       dbProducts.forEach((p) => productMap.set(p.id, p));
+    }
+
+    const { data: dbTiers } = await supabase
+      .from('bulk_price_tiers')
+      .select('*')
+      .eq('is_active', true);
+
+    const tiersByProduct = new Map<string, any[]>();
+    if (dbTiers) {
+      dbTiers.forEach((t) => {
+        const list = tiersByProduct.get(t.product_id) || [];
+        list.push(t);
+        tiersByProduct.set(t.product_id, list);
+      });
     }
 
     // 2. Fetch variants
@@ -107,26 +122,50 @@ export async function POST(request: Request) {
         });
       }
 
-      // Bulk Batch Validation
+      // Bulk Batch or Multi-Size Product Validation
       else if (item.type === 'bulk_batch') {
-        const cat = item.category || 'round-neck-t-shirts';
-        const baseCategory = cat.includes('hoodie') ? 'hoodies' : cat.includes('polo') ? 'polo-t-shirts' : 'round-neck-t-shirts';
         const totalUnits = item.bulkMatrixDetails?.totalUnits || qty;
-        const { pricePerPiece, slab } = calculateApparelUnitPrice(baseCategory as any, totalUnits);
-        const printTech = (item.customDetails?.frontDesign?.printTechnique || 'dtf') as 'dtf' | 'screen' | 'embroidery';
-        const printSurcharge = PRINTING_CHARGES.front[printTech] || 60;
-        const verifiedPrice = pricePerPiece + printSurcharge;
+        const p = item.productId ? productMap.get(item.productId) : null;
 
+        if (p && (p.is_published === false || p.status === 'Archived' || p.status === 'archived')) {
+          return NextResponse.json(
+            { success: false, error: `Product "${item.name}" is no longer available.` },
+            { status: 400 }
+          );
+        }
+
+        let unitBase = 0;
+        if (p) {
+          const tiers = tiersByProduct.get(p.id) || [];
+          const priced = calculateQuantityTierPricing(Number(p.base_price) || 0, tiers, totalUnits);
+          unitBase = priced.unitPrice;
+        } else {
+          const cat = item.category || 'round-neck-t-shirts';
+          const baseCategory = cat.includes('hoodie') ? 'hoodies' : cat.includes('polo') ? 'polo-t-shirts' : 'round-neck-t-shirts';
+          unitBase = calculateApparelUnitPrice(baseCategory as any, totalUnits).pricePerPiece;
+        }
+
+        let printSurcharge = 0;
+        if (item.customDetails) {
+          if (item.customDetails.placementMode) {
+            printSurcharge = PLACEMENT_SURCHARGE[item.customDetails.placementMode] || 0;
+          } else {
+            if (item.customDetails.frontDesign) {
+              const tech = (item.customDetails.frontDesign.printTechnique || 'dtf') as 'dtf' | 'screen' | 'embroidery';
+              printSurcharge += PRINTING_CHARGES.front[tech] || 60;
+            }
+            if (item.customDetails.backDesign) {
+              const tech = (item.customDetails.backDesign.printTechnique || 'dtf') as 'dtf' | 'screen' | 'embroidery';
+              printSurcharge += PRINTING_CHARGES.back[tech] || 60;
+            }
+          }
+        }
+
+        const verifiedPrice = Math.max(1, unitBase + printSurcharge);
         validatedItems.push({
           ...item,
           price: verifiedPrice,
           quantity: totalUnits,
-          bulkMatrixDetails: {
-            ...item.bulkMatrixDetails,
-            rows: item.bulkMatrixDetails?.rows || [],
-            totalUnits,
-            slabApplied: slab,
-          },
         });
       }
 

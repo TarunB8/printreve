@@ -224,7 +224,7 @@ export function DtfStoryZone() {
         />
 
         {/* Minimal HUD: REC, Heat Press 0->160 C, Skip button & clickable step rail */}
-        <div className="pointer-events-none absolute inset-x-4 sm:inset-x-8 top-[84px] flex items-start justify-between gap-4 font-mono text-[10px] sm:text-[11px] tracking-[0.14em] uppercase text-[#e9edf5]">
+        <div className="pointer-events-none absolute inset-x-4 sm:inset-x-8 top-[108px] flex items-start justify-between gap-4 font-mono text-[10px] sm:text-[11px] tracking-[0.14em] uppercase text-[#e9edf5]">
           <div className="brackets px-3 py-1.5 bg-[#06070a]/80 flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
             <span>REC</span>
@@ -241,10 +241,10 @@ export function DtfStoryZone() {
               </div>
             </div>
             <a
-              href="#studio"
+              href="#faq"
               onClick={(e) => {
                 e.preventDefault();
-                scrollToHash('#studio');
+                scrollToHash('#faq');
               }}
               className="rounded-full border border-white/20 bg-[#0d0f14]/90 px-3 py-1.5 font-mono text-[10px] tracking-[0.12em] text-[#e9edf5] hover:border-[#35e0ff] hover:text-[#35e0ff] uppercase transition-colors"
             >

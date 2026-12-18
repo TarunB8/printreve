@@ -4,6 +4,7 @@ import { calculateApparelUnitPrice, PRINTING_CHARGES } from '@/lib/store';
 import { CartItem } from '@/types';
 import { canTransitionStatus } from '@/lib/order-lifecycle';
 import { getAuthenticatedUser } from '@/lib/auth-server';
+import { calculateQuantityTierPricing, PLACEMENT_SURCHARGE } from '@/lib/pricing';
 
 // Simple in-memory submission cache for duplicate prevention within 15 seconds
 const recentSubmissions = new Map<string, number>();
@@ -120,6 +121,7 @@ export async function POST(request: Request) {
     // 3. Catalog lookup & server-side trusted price verification
     const { data: dbProducts } = await supabase.from('products').select('*');
     const { data: dbVariants } = await supabase.from('product_variants').select('*');
+    const { data: dbTiers } = await supabase.from('bulk_price_tiers').select('*').eq('is_active', true);
 
     const totalUnits = items.reduce((sum: number, it: any) => sum + (Math.max(1, Number(it.quantity) || 1)), 0);
     const orderType = totalUnits >= 20 || body.orderType === 'BULK' ? 'BULK' : 'REGULAR';
@@ -133,16 +135,10 @@ export async function POST(request: Request) {
       const qty = Math.max(1, Number(item.quantity) || 1);
       const cat = item.category || 'round-neck-t-shirts';
 
-      // Check product existence if productId provided
-      let baseRate = 550;
-      if (item.productId && dbProducts) {
-        const foundProd = dbProducts.find((p) => p.id === item.productId);
-        if (foundProd) {
-          baseRate = Number(foundProd.base_price) || 550;
-        }
-      }
+      // Check product existence & bulk_price_tiers if productId provided
+      const foundProd = item.productId && dbProducts ? dbProducts.find((p) => p.id === item.productId) : null;
+      const productTiers = foundProd && dbTiers ? dbTiers.filter((t) => t.product_id === foundProd.id) : [];
 
-      // Check variant price adjustment
       let variantAdj = 0;
       if (item.variantId && dbVariants) {
         const foundVar = dbVariants.find((v) => v.id === item.variantId);
@@ -151,25 +147,41 @@ export async function POST(request: Request) {
         }
       }
 
-      // Calculate volume slab rate
-      const { pricePerPiece, slab } = calculateApparelUnitPrice(cat, totalUnits);
-      // Unit rate accounts for catalog base, slab, and variant adjustment
-      const effectiveBase = baseRate !== 550 ? baseRate : pricePerPiece;
+      let effectiveBase = 550;
+      let slab: any = null;
+      if (foundProd) {
+        const tierPricing = calculateQuantityTierPricing(
+          Number(foundProd.base_price) || 550,
+          productTiers,
+          qty,
+          variantAdj
+        );
+        effectiveBase = tierPricing.unitPrice;
+        slab = tierPricing.activeTier;
+      } else {
+        const fallback = calculateApparelUnitPrice(cat, totalUnits);
+        effectiveBase = fallback.pricePerPiece + variantAdj;
+        slab = fallback.slab;
+      }
 
       // Custom print surcharges
       let customSurcharge = 0;
       if (item.customDetails) {
-        if (item.customDetails.frontDesign) {
-          const tech = item.customDetails.frontDesign.printTechnique || 'dtf';
-          customSurcharge += (PRINTING_CHARGES.front as any)[tech] || 100;
-        }
-        if (item.customDetails.backDesign) {
-          const tech = item.customDetails.backDesign.printTechnique || 'dtf';
-          customSurcharge += (PRINTING_CHARGES.back as any)[tech] || 100;
+        if (item.customDetails.placementMode) {
+          customSurcharge = PLACEMENT_SURCHARGE[item.customDetails.placementMode] || 0;
+        } else {
+          if (item.customDetails.frontDesign) {
+            const tech = item.customDetails.frontDesign.printTechnique || 'dtf';
+            customSurcharge += (PRINTING_CHARGES.front as any)[tech] || 60;
+          }
+          if (item.customDetails.backDesign) {
+            const tech = item.customDetails.backDesign.printTechnique || 'dtf';
+            customSurcharge += (PRINTING_CHARGES.back as any)[tech] || 60;
+          }
         }
       }
 
-      const verifiedUnitPrice = Math.max(1, effectiveBase + variantAdj + customSurcharge);
+      const verifiedUnitPrice = Math.max(1, effectiveBase + customSurcharge);
       const lineTotal = verifiedUnitPrice * qty;
       recalculatedSubtotal += lineTotal;
 

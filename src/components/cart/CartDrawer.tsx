@@ -104,16 +104,28 @@ export default function CartDrawer() {
                           </button>
                         </div>
 
-                        {/* Custom zones summary */}
+                        {/* Custom zones or multi-size summary */}
+                        {item.bulkMatrixDetails?.sizeBreakdown && (
+                          <div className="mt-1.5 text-[11px] text-[#6B7280] font-mono">
+                            Sizes:{' '}
+                            {Object.entries(item.bulkMatrixDetails.sizeBreakdown)
+                              .map(([sz, q]) => `${sz}×${q}`)
+                              .join(', ')}
+                          </div>
+                        )}
                         {isCustom && item.customDetails && (
-                          <div className="mt-2 text-[11px] text-[rgba(17,24,39,0.7)] space-y-0.5">
-                            <div className="flex items-center gap-1 font-medium text-emerald-800">
-                              <span>Front — Left Chest</span>
-                              <Check className="w-3 h-3 text-emerald-600" />
-                            </div>
-                            <div className="text-[rgba(17,24,39,0.45)]">
-                              Back — no print
-                            </div>
+                          <div className="mt-1.5 text-[11px] text-[rgba(17,24,39,0.7)] space-y-0.5">
+                            {item.customDetails.placementMode ? (
+                              <div className="flex items-center gap-1 font-medium text-emerald-800 capitalize">
+                                <span>Print: {item.customDetails.placementMode.replace(/_/g, ' ')}</span>
+                                <Check className="w-3 h-3 text-emerald-600" />
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-1 font-medium text-emerald-800">
+                                <span>Custom Print Configured</span>
+                                <Check className="w-3 h-3 text-emerald-600" />
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
