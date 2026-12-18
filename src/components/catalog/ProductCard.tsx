@@ -116,11 +116,10 @@ export default function ProductCard({ product }: ProductCardProps) {
                 title={c.name}
                 aria-label={`Select colour ${c.name}`}
                 onClick={() => setSelectedColorIndex(idx)}
-                className={`w-4 h-4 sm:w-5 sm:h-5 rounded-full border transition-transform cursor-pointer ${
-                  selectedColorIndex === idx
+                className={`w-4 h-4 sm:w-5 sm:h-5 rounded-full border transition-transform cursor-pointer ${selectedColorIndex === idx
                     ? 'border-[#171717] scale-110 ring-1 ring-[#171717]/30'
                     : 'border-[#E5E7EB] hover:scale-105'
-                }`}
+                  }`}
                 style={{ backgroundColor: c.hex }}
               />
             ))}
@@ -154,9 +153,8 @@ export default function ProductCard({ product }: ProductCardProps) {
             View Product
           </Link>
           <Link
-            href={`/studio?productId=${product.id}&type=${studioType}${
-              currentColor?.name ? `&color=${encodeURIComponent(currentColor.name)}` : ''
-            }`}
+            href={`/studio?productId=${product.id}&type=${studioType}${currentColor?.name ? `&color=${encodeURIComponent(currentColor.name)}` : ''
+              }`}
             className="h-10 sm:h-9 px-2.5 rounded-xl bg-[#F7F5F0] border border-[#E5E7EB] hover:border-[#D97745] text-[#171717] text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1"
           >
             <Sparkles className="w-3.5 h-3.5 text-[#D97745]" />
