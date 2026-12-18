@@ -2,10 +2,14 @@ import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { requireAdmin } from '@/lib/auth-server';
 import { recordAuditLog } from '@/lib/audit-logger';
+import { UNSUPPORTED_CATEGORY_KEYWORDS } from '@/lib/catalogScope';
 
-// GET all categories
-export async function GET() {
+// GET all categories (excluding unsupported categories unless includeUnsupported=true)
+export async function GET(request: Request) {
   try {
+    const { searchParams } = new URL(request.url);
+    const includeUnsupported = searchParams.get('includeUnsupported') === 'true';
+
     const { data, error } = await supabase
       .from('categories')
       .select('*')
@@ -15,7 +19,15 @@ export async function GET() {
       return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ success: true, categories: data || [] });
+    const categories = includeUnsupported
+      ? (data || [])
+      : (data || []).filter((c: any) => {
+          const slug = String(c.slug || '').toLowerCase();
+          const name = String(c.name || '').toLowerCase();
+          return !UNSUPPORTED_CATEGORY_KEYWORDS.some((kw) => slug.includes(kw) || name.includes(kw));
+        });
+
+    return NextResponse.json({ success: true, categories });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }

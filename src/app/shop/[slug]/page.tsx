@@ -2,19 +2,11 @@
 
 import React, { useState, useEffect, use } from 'react';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
-import { 
-  Search, 
-  ArrowUpDown, 
-  ChevronRight, 
-  PackageOpen, 
-  Loader2, 
-  ArrowLeft,
-  Sparkles,
-  Layers
-} from 'lucide-react';
-import { Product, Category } from '@/types';
+import { useSearchParams } from 'next/navigation';
+import { Search, ArrowUpDown, PackageOpen, AlertCircle, RefreshCw } from 'lucide-react';
+import { Product } from '@/types';
 import ProductCard from '@/components/catalog/ProductCard';
+import { HOODIE_VARIETIES, TSHIRT_VARIETIES, resolveMainCategory } from '@/lib/catalogScope';
 
 interface CategoryPageProps {
   params: Promise<{ slug: string }>;
@@ -22,148 +14,188 @@ interface CategoryPageProps {
 
 export default function DynamicCategoryPage({ params }: CategoryPageProps) {
   const { slug } = use(params);
+  const searchParams = useSearchParams();
+  const initialType = searchParams.get('type') || 'all';
 
-  const [category, setCategory] = useState<Category | null>(null);
+  const normalizedSlug = slug.toLowerCase();
+  const isTshirts =
+    normalizedSlug === 't-shirts' ||
+    normalizedSlug === 'round-neck-t-shirts' ||
+    normalizedSlug === 'polo-t-shirts';
+  const isHoodies = normalizedSlug === 'hoodies';
+  const isSupported = isTshirts || isHoodies;
+
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [apiError, setApiError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedType, setSelectedType] = useState(initialType);
   const [sortBy, setSortBy] = useState<'newest' | 'price-asc' | 'price-desc'>('newest');
 
   useEffect(() => {
-    async function loadCategoryData() {
-      setLoading(true);
-      try {
-        // Fetch categories to find matching category by slug
-        const catRes = await fetch('/api/categories');
-        const catData = await catRes.json();
+    const t = searchParams.get('type');
+    setSelectedType(t || 'all');
+  }, [searchParams]);
 
-        if (!catData.success || !catData.categories) {
-          return;
-        }
-
-        const foundCat = catData.categories.find(
-          (c: Category) => c.slug.toLowerCase() === slug.toLowerCase()
-        );
-
-        if (!foundCat) {
-          setCategory(null);
-          setLoading(false);
-          return;
-        }
-
-        setCategory(foundCat);
-
-        // Fetch published products in this category
-        const prodRes = await fetch(`/api/products?categoryId=${foundCat.id}&status=Published&includeDetails=true`);
-        const prodData = await prodRes.json();
-
-        if (prodData.success && prodData.products) {
-          // Strictly show only published products
-          setProducts(prodData.products.filter((p: Product) => p.status === 'Published' || !p.status));
-        }
-      } catch (err) {
-        console.error('Error loading category page:', err);
-      } finally {
-        setLoading(false);
-      }
+  const loadCategoryData = async () => {
+    if (!isSupported) {
+      setLoading(false);
+      return;
     }
+    setLoading(true);
+    setApiError(null);
+    try {
+      const targetCat = isHoodies ? 'hoodies' : 't-shirts';
+      const prodRes = await fetch(`/api/products?category=${targetCat}&status=Published&includeDetails=true`);
+      const prodData = await prodRes.json();
 
+      if (!prodRes.ok || !prodData.success) {
+        throw new Error(prodData.error || 'Failed to load products.');
+      }
+
+      const list: Product[] = Array.isArray(prodData.products) ? prodData.products : [];
+      setProducts(list.filter((p) => resolveMainCategory(p) === targetCat));
+    } catch (err: any) {
+      setApiError(err.message || 'Unable to load category products.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
     loadCategoryData();
   }, [slug]);
 
-  // Filtered & Sorted products
-  const filteredProducts = products.filter((p) => {
-    const matchesSearch =
-      p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.style?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.fabric?.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesSearch;
-  }).sort((a, b) => {
-    const priceA = a.base_price || a.price || 0;
-    const priceB = b.base_price || b.price || 0;
-
-    if (sortBy === 'price-asc') return priceA - priceB;
-    if (sortBy === 'price-desc') return priceB - priceA;
-    return new Date(b.created_at || '').getTime() - new Date(a.created_at || '').getTime();
-  });
-
-  if (!loading && !category) {
+  if (!isSupported) {
     return (
       <div className="min-h-[60vh] bg-[#F7F5F0] flex flex-col items-center justify-center p-6 text-center">
-        <PackageOpen className="w-12 h-12 text-slate-300 mb-3" />
-        <h2 className="text-xl font-bold text-slate-900">Category Not Found</h2>
-        <p className="text-sm text-slate-500 mt-1 max-w-md">
-          The category &quot;{slug}&quot; could not be found or has been disabled.
+        <PackageOpen className="w-12 h-12 text-[#6B7280]/50 mb-3" />
+        <h2 className="font-heading text-xl font-bold text-[#171717]">
+          Browse T-Shirts &amp; Hoodies
+        </h2>
+        <p className="text-sm text-[#6B7280] mt-1 max-w-md">
+          PrintReve currently specializes exclusively in custom printed T-shirts and hoodies.
         </p>
-        <Link
-          href="/shop"
-          className="mt-4 px-4 py-2 rounded-xl bg-[#171717] text-white text-xs font-semibold hover:bg-slate-800 transition-colors"
-        >
-          &larr; Back to Shop Catalog
-        </Link>
+        <div className="mt-5 flex flex-wrap justify-center gap-3">
+          <Link
+            href="/shop/t-shirts"
+            className="px-5 py-2.5 rounded-xl bg-[#171717] text-white text-xs font-semibold hover:bg-[#2c2c2c]"
+          >
+            Shop T-Shirts
+          </Link>
+          <Link
+            href="/shop/hoodies"
+            className="px-5 py-2.5 rounded-xl bg-[#D97745] text-white text-xs font-semibold hover:bg-[#C26233]"
+          >
+            Shop Hoodies
+          </Link>
+        </div>
       </div>
     );
   }
 
+  const varieties = isHoodies ? HOODIE_VARIETIES : TSHIRT_VARIETIES;
+  const pageTitle = isHoodies ? 'Custom Hoodies' : 'Custom T-Shirts';
+  const pageSubtitle = isHoodies
+    ? 'Lightweight, classic pullover, premium fleece, heavyweight, oversized, and zip-up hoodies.'
+    : 'Regular round-neck, promotional, combed cotton, heavyweight, oversized, polo, full-sleeve, and sports T-shirts.';
+
+  const filteredProducts = products
+    .filter((p) => {
+      const matchesSearch =
+        !searchQuery.trim() ||
+        p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        p.style?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        p.fabric?.toLowerCase().includes(searchQuery.toLowerCase());
+
+      const haystack = `${p.name} ${p.slug} ${p.style || ''} ${p.fabric || ''} ${p.fit || ''}`.toLowerCase();
+      const matchesType =
+        selectedType === 'all' ||
+        haystack.includes(selectedType.replace(/-/g, ' ')) ||
+        haystack.includes(selectedType);
+
+      return matchesSearch && matchesType;
+    })
+    .sort((a, b) => {
+      const priceA = Number(a.base_price || a.price || 0);
+      const priceB = Number(b.base_price || b.price || 0);
+      if (sortBy === 'price-asc') return priceA - priceB;
+      if (sortBy === 'price-desc') return priceB - priceA;
+      return new Date(b.created_at || '').getTime() - new Date(a.created_at || '').getTime();
+    });
+
   return (
-    <div className="w-full bg-[#F7F5F0] min-h-screen pb-24">
-      {/* Category Hero Banner */}
-      <section className="w-full bg-[#171717] text-white py-12 sm:py-16 relative overflow-hidden">
-        <div className="absolute inset-0 opacity-10 bg-[radial-gradient(#D97745_1px,transparent_1px)] [background-size:16px_16px]" />
-
-        <div className="max-w-[1240px] mx-auto px-6 relative z-10">
-          {/* Breadcrumb */}
-          <div className="flex items-center gap-2 text-xs text-slate-400 mb-4 font-medium">
-            <Link href="/" className="hover:text-white transition-colors">Home</Link>
+    <div className="w-full bg-[#F7F5F0] text-[#171717] min-h-screen pb-24">
+      <section className="w-full bg-[#FFFFFF] border-b border-[#E5E7EB] py-10 sm:py-12">
+        <div className="max-w-[1260px] mx-auto px-4 sm:px-6">
+          <div className="flex items-center gap-2 text-xs text-[#6B7280] mb-3 font-medium">
+            <Link href="/" className="hover:text-[#171717]">Home</Link>
             <span>/</span>
-            <Link href="/shop" className="hover:text-white transition-colors">Shop</Link>
+            <Link href="/shop" className="hover:text-[#171717]">Shop</Link>
             <span>/</span>
-            <span className="text-slate-200 font-semibold">{category?.name}</span>
+            <span className="text-[#171717] font-semibold">{pageTitle}</span>
           </div>
+          <h1 className="font-heading text-3xl sm:text-4xl font-bold tracking-tight text-[#171717]">
+            {pageTitle}
+          </h1>
+          <p className="text-sm text-[#6B7280] mt-2 max-w-2xl">{pageSubtitle}</p>
 
-          <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-[#D97745] text-xs font-semibold tracking-wider uppercase mb-3 backdrop-blur-md">
-              <Sparkles className="w-3.5 h-3.5" />
-              Category Collection
-            </div>
-            <h1 className="font-heading text-3xl sm:text-4xl font-black tracking-tight">
-              {category?.name}
-            </h1>
-            <p className="text-sm text-slate-300 mt-2.5 max-w-xl leading-relaxed">
-              {category?.description || `Explore our premium range of ${category?.name} manufactured with combed cotton and high-density fabrics.`}
-            </p>
+          {/* Variety Filter Pills */}
+          <div className="flex flex-wrap gap-2 mt-5">
+            <button
+              type="button"
+              onClick={() => setSelectedType('all')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                selectedType === 'all'
+                  ? 'bg-[#171717] text-white'
+                  : 'bg-[#F7F5F0] border border-[#E5E7EB] text-[#171717] hover:border-[#D97745]'
+              }`}
+            >
+              All {pageTitle}
+            </button>
+            {varieties.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => setSelectedType(v.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                  selectedType === v.id
+                    ? 'bg-[#D97745] text-white'
+                    : 'bg-[#F7F5F0] border border-[#E5E7EB] text-[#171717] hover:border-[#D97745]'
+                }`}
+              >
+                {v.label}
+              </button>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* Main Container */}
-      <div className="max-w-[1240px] mx-auto px-6 pt-8">
-        {/* Filter and Sort Bar */}
-        <div className="bg-white rounded-2xl border border-[rgba(23,23,23,0.08)] p-4 shadow-sm mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="max-w-[1260px] mx-auto px-4 sm:px-6 pt-8">
+        <div className="bg-[#FFFFFF] rounded-2xl border border-[#E5E7EB] p-4 mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="relative flex-grow max-w-sm">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+            <Search className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={`Search in ${category?.name || 'category'}...`}
-              className="w-full h-10 pl-10 pr-4 rounded-xl border border-slate-200 text-xs sm:text-sm focus:outline-none focus:border-slate-400 bg-[#FAF9F5]"
+              placeholder={`Search in ${pageTitle}...`}
+              className="w-full h-10 pl-10 pr-4 rounded-xl border border-[#E5E7EB] text-xs sm:text-sm text-[#171717] placeholder:text-[#6B7280] focus:outline-none focus:border-[#D97745] bg-[#F7F5F0]"
             />
           </div>
 
           <div className="flex items-center justify-between sm:justify-end gap-3">
-            <span className="text-xs text-slate-500 font-medium">
+            <span className="text-xs text-[#6B7280] font-medium">
               {filteredProducts.length} product(s)
             </span>
-
-            <div className="flex items-center gap-2 border-l border-slate-200 pl-3">
-              <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <div className="flex items-center gap-2 border-l border-[#E5E7EB] pl-3">
+              <ArrowUpDown className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as any)}
-                className="h-9 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 bg-white focus:outline-none"
+                className="h-9 px-3 rounded-xl border border-[#E5E7EB] text-xs font-semibold text-[#171717] bg-[#F7F5F0] focus:outline-none"
               >
-                <option value="newest">Sort: Newest First</option>
+                <option value="newest">Sort: Newest</option>
                 <option value="price-asc">Price: Low to High</option>
                 <option value="price-desc">Price: High to Low</option>
               </select>
@@ -171,38 +203,59 @@ export default function DynamicCategoryPage({ params }: CategoryPageProps) {
           </div>
         </div>
 
-        {/* Product Grid */}
         {loading ? (
-          <div className="py-24 flex flex-col items-center justify-center text-center">
-            <Loader2 className="w-8 h-8 text-[#D97745] animate-spin mb-3" />
-            <p className="text-sm font-medium text-slate-600">Loading {category?.name} from Supabase...</p>
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl p-4 h-[360px] animate-pulse">
+                <div className="w-full aspect-square rounded-xl bg-[#F7F5F0] mb-4" />
+                <div className="h-4 w-3/4 bg-[#E5E7EB] rounded mb-2" />
+                <div className="h-3 w-1/2 bg-[#F7F5F0] rounded" />
+              </div>
+            ))}
+          </div>
+        ) : apiError ? (
+          <div className="py-16 text-center bg-[#FFFFFF] rounded-2xl border border-[#E5E7EB] p-8">
+            <AlertCircle className="w-10 h-10 text-rose-500 mx-auto mb-3" />
+            <h3 className="text-base font-bold text-[#171717]">Could not load {pageTitle}</h3>
+            <p className="text-xs text-[#6B7280] mt-1">{apiError}</p>
+            <button
+              type="button"
+              onClick={loadCategoryData}
+              className="mt-4 px-5 py-2.5 rounded-xl bg-[#171717] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Retry
+            </button>
           </div>
         ) : filteredProducts.length === 0 ? (
-          <div className="py-20 text-center bg-white rounded-2xl border border-[rgba(23,23,23,0.08)] p-8">
-            <PackageOpen className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-            <h3 className="text-base font-bold text-slate-900">
-              No products available in &quot;{category?.name}&quot; yet
+          <div className="py-16 text-center bg-[#FFFFFF] rounded-2xl border border-[#E5E7EB] p-8">
+            <PackageOpen className="w-12 h-12 text-[#6B7280]/40 mx-auto mb-3" />
+            <h3 className="text-base font-bold text-[#171717]">
+              No matching {pageTitle.toLowerCase()} found
             </h3>
-            <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-              New garment styles are being crafted. You can also submit a custom bulk inquiry.
+            <p className="text-xs text-[#6B7280] mt-1 max-w-sm mx-auto">
+              Try clearing your variety filter or browse the full catalog.
             </p>
             <div className="mt-5 flex items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedType('all');
+                  setSearchQuery('');
+                }}
+                className="px-4 py-2 rounded-xl bg-[#F7F5F0] border border-[#E5E7EB] text-[#171717] text-xs font-semibold cursor-pointer"
+              >
+                Show All {pageTitle}
+              </button>
               <Link
                 href="/shop"
-                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition-colors"
+                className="px-4 py-2 rounded-xl bg-[#D97745] text-white text-xs font-semibold"
               >
-                All Products
-              </Link>
-              <Link
-                href="/bulk-orders"
-                className="px-4 py-2 rounded-xl bg-[#D97745] hover:bg-[#C26233] text-white text-xs font-semibold transition-colors"
-              >
-                Request Custom Bulk Quote
+                Full Catalog
               </Link>
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
             {filteredProducts.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}

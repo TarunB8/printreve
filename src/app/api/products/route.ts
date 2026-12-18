@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { requireAdmin } from '@/lib/auth-server';
 import { recordAuditLog } from '@/lib/audit-logger';
+import { isSupportedApparelProduct } from '@/lib/catalogScope';
 
 // GET products with optional filtering and variant counts
 export async function GET(request: Request) {
@@ -12,6 +13,7 @@ export async function GET(request: Request) {
     const status = searchParams.get('status');
     const search = searchParams.get('search');
     const includeDetails = searchParams.get('includeDetails') === 'true';
+    const includeUnsupported = searchParams.get('includeUnsupported') === 'true';
 
     let query = supabase.from('products').select(
       includeDetails
@@ -21,12 +23,16 @@ export async function GET(request: Request) {
 
     if (categoryId && categoryId !== 'all') {
       query = query.eq('category_id', categoryId);
-    } else if (category && category !== 'all') {
+    } else if (category && category !== 'all' && category !== 't-shirts') {
       query = query.eq('category', category);
     }
 
     if (status && status !== 'all') {
-      query = query.eq('status', status);
+      if (status.toLowerCase() === 'published') {
+        query = query.or('status.ilike.published,status.is.null').neq('is_published', false);
+      } else {
+        query = query.eq('status', status);
+      }
     }
 
     if (search && search.trim()) {
@@ -41,7 +47,21 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ success: true, products: data || [] });
+    let products = data || [];
+    if (!includeUnsupported) {
+      products = products.filter((p: any) => isSupportedApparelProduct(p));
+    }
+    if (category === 't-shirts') {
+      products = products.filter(
+        (p: any) =>
+          p.category === 't-shirts' ||
+          p.category === 'round-neck-t-shirts' ||
+          p.category === 'polo-t-shirts' ||
+          p.category_rel?.slug === 't-shirts'
+      );
+    }
+
+    return NextResponse.json({ success: true, products });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
