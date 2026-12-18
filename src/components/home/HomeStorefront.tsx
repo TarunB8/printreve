@@ -27,24 +27,24 @@ import { DtfStoryZone } from '@/components/landing/DtfStoryZone';
 
 const HERO_GALLERY = [
   {
-    src: 'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=900&q=85',
+    src: '/images/apparel/tee-combed-ivory.jpg',
     label: 'Combed Cotton Round-Neck',
-    sub: '180–240 GSM · Front & Back Print',
+    sub: '180–240 GSM · Front Chest Print',
   },
   {
-    src: 'https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=900&q=85',
+    src: '/images/apparel/hoodie-pullover-charcoal.jpg',
     label: 'Premium Fleece Hoodies',
-    sub: '320–400 GSM · Pullover & Zip-Up',
+    sub: '320–400 GSM · Pullover Fleece',
   },
   {
-    src: 'https://images.unsplash.com/photo-1583743814966-8936f5b7be1a?auto=format&fit=crop&w=900&q=85',
-    label: 'Oversized & Team Merch',
-    sub: 'Custom Brand & Event Apparel',
+    src: '/images/apparel/tee-oversized-black.jpg',
+    label: 'Oversized & Back-Print Tees',
+    sub: 'Heavyweight Streetwear Cotton',
   },
   {
-    src: 'https://images.unsplash.com/photo-1578768079052-aa76e52ff62e?auto=format&fit=crop&w=900&q=85',
-    label: 'Heavyweight Winter Layering',
-    sub: 'Custom Logo & Typography',
+    src: '/images/apparel/hoodie-zipup-navy.jpg',
+    label: 'Zip-Up & Team Hoodies',
+    sub: 'Custom Brand & Event Layering',
   },
 ];
 
@@ -200,26 +200,26 @@ export default function HomeStorefront() {
               Order single samples or bulk runs for individuals, businesses, college events, teams, and apparel brands. Pick your GSM, split quantities across sizes, and upload artwork directly.
             </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-1">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-3 pt-1">
               <Link
                 href="/shop/t-shirts"
-                className="h-12 px-6 rounded-xl bg-[#171717] hover:bg-[#2c2c2c] text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors shadow-xs"
+                className="h-12 px-4 sm:px-6 rounded-xl bg-[#171717] hover:bg-[#2c2c2c] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors shadow-xs"
               >
                 <span>Shop T-Shirts</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
                 href="/shop/hoodies"
-                className="h-12 px-6 rounded-xl bg-[#D97745] hover:bg-[#C26233] text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors shadow-xs"
+                className="h-12 px-4 sm:px-6 rounded-xl bg-[#D97745] hover:bg-[#C26233] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors shadow-xs"
               >
                 <span>Shop Hoodies</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
                 href="/bulk-orders"
-                className="h-12 px-5 rounded-xl bg-[#F7F5F0] border border-[#E5E7EB] hover:border-[#D97745] text-[#171717] text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+                className="col-span-2 sm:col-span-1 h-11 sm:h-12 px-5 rounded-xl bg-[#F7F5F0] border border-[#E5E7EB] hover:border-[#D97745] text-[#171717] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
               >
-                <span>Bulk Quote</span>
+                <span>Request Bulk Quote</span>
               </Link>
             </div>
 
@@ -287,7 +287,7 @@ export default function HomeStorefront() {
             <div className="flex flex-col sm:flex-row gap-5 items-start">
               <div className="relative w-full sm:w-40 aspect-square rounded-xl overflow-hidden bg-[#F7F5F0] shrink-0">
                 <Image
-                  src="https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=700&q=85"
+                  src="/images/apparel/tee-combed-ivory.jpg"
                   alt="Custom T-Shirts"
                   fill
                   className="object-cover"
@@ -329,7 +329,7 @@ export default function HomeStorefront() {
             <div className="flex flex-col sm:flex-row gap-5 items-start">
               <div className="relative w-full sm:w-40 aspect-square rounded-xl overflow-hidden bg-[#F7F5F0] shrink-0">
                 <Image
-                  src="https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=700&q=85"
+                  src="/images/apparel/hoodie-pullover-charcoal.jpg"
                   alt="Custom Hoodies"
                   fill
                   className="object-cover"

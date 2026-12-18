@@ -13,13 +13,14 @@ interface ProductCardProps {
 }
 
 const FALLBACK_BY_CAT = {
-  hoodies: 'https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=900&q=85',
-  zipHoodie: 'https://images.unsplash.com/photo-1509942774463-acf339cf87d5?auto=format&fit=crop&w=900&q=85',
-  polo: 'https://images.unsplash.com/photo-1576566588028-4147f3842f27?auto=format&fit=crop&w=900&q=85',
-  default: 'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=900&q=85',
+  hoodies: '/images/apparel/hoodie-pullover-charcoal.jpg',
+  zipHoodie: '/images/apparel/hoodie-zipup-navy.jpg',
+  oversizedTee: '/images/apparel/tee-oversized-black.jpg',
+  default: '/images/apparel/tee-combed-ivory.jpg',
 };
 
-const BAD_IMAGE_IDS = [
+const THIRD_PARTY_OR_BAD = [
+  'images.unsplash.com',
   'photo-1521572267360',
   'photo-1625910513413',
   'photo-1543163521',
@@ -27,13 +28,13 @@ const BAD_IMAGE_IDS = [
 ];
 
 function sanitizeImage(url: string | undefined, category?: string, slug?: string): string {
-  const isBad = !url || BAD_IMAGE_IDS.some((id) => url.includes(id));
-  if (isBad) {
+  const isThirdPartyOrBad = !url || THIRD_PARTY_OR_BAD.some((id) => url.includes(id));
+  if (isThirdPartyOrBad) {
     if (category === 'hoodies' || slug?.includes('hoodie')) {
       return slug?.includes('zip') ? FALLBACK_BY_CAT.zipHoodie : FALLBACK_BY_CAT.hoodies;
     }
-    if (slug?.includes('polo')) {
-      return FALLBACK_BY_CAT.polo;
+    if (slug?.includes('oversized') || slug?.includes('black')) {
+      return FALLBACK_BY_CAT.oversizedTee;
     }
     return FALLBACK_BY_CAT.default;
   }
@@ -145,10 +146,10 @@ export default function ProductCard({ product }: ProductCardProps) {
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <Link
             href={`/products/${product.slug || product.id}`}
-            className="h-9 px-2.5 rounded-xl bg-[#171717] hover:bg-[#D97745] text-white text-[11px] sm:text-xs font-semibold transition-colors inline-flex items-center justify-center"
+            className="h-10 sm:h-9 px-2.5 rounded-xl bg-[#171717] hover:bg-[#D97745] text-white text-xs font-semibold transition-colors inline-flex items-center justify-center"
           >
             View Product
           </Link>
@@ -156,9 +157,9 @@ export default function ProductCard({ product }: ProductCardProps) {
             href={`/studio?productId=${product.id}&type=${studioType}${
               currentColor?.name ? `&color=${encodeURIComponent(currentColor.name)}` : ''
             }`}
-            className="h-9 px-2.5 rounded-xl bg-[#F7F5F0] border border-[#E5E7EB] hover:border-[#D97745] text-[#171717] text-[11px] sm:text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1"
+            className="h-10 sm:h-9 px-2.5 rounded-xl bg-[#F7F5F0] border border-[#E5E7EB] hover:border-[#D97745] text-[#171717] text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1"
           >
-            <Sparkles className="w-3 h-3 text-[#D97745]" />
+            <Sparkles className="w-3.5 h-3.5 text-[#D97745]" />
             <span>Customise</span>
           </Link>
         </div>

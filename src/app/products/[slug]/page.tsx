@@ -119,11 +119,11 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
         const rawImg = prod.images?.[0]?.storage_path || prod.colors?.[0]?.image;
         const mainCat = resolveMainCategory(prod);
         const cleanImg =
-          rawImg && !rawImg.includes('photo-1521572267360') && !rawImg.includes('photo-1625910513413')
+          rawImg && !rawImg.includes('images.unsplash.com') && !rawImg.includes('photo-1521572267360') && !rawImg.includes('photo-1625910513413')
             ? rawImg
             : mainCat === 'hoodies'
-            ? 'https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=900&q=85'
-            : 'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=900&q=85';
+            ? '/images/apparel/hoodie-pullover-charcoal.jpg'
+            : '/images/apparel/tee-combed-ivory.jpg';
 
         recordRecentlyViewed({
           id: prod.id,
@@ -177,16 +177,17 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
     return Array.isArray(product.colors) ? product.colors : [];
   }, [product]);
 
-  // Gallery images: colour-linked + product_images + Front/Back filtering
+  // Gallery images: colour-linked + product_images + local studio fallbacks (no third-party stock URLs)
   const galleryImages = useMemo(() => {
     if (!product) return [];
     const list: { url: string; view: string; alt: string }[] = [];
+    const isSafeUrl = (u?: string) => Boolean(u && !u.includes('images.unsplash.com'));
     const matchedColor = colorsList.find((c) => c.name === selectedColor);
-    if (matchedColor?.image) {
+    if (matchedColor?.image && isSafeUrl(matchedColor.image)) {
       list.push({ url: matchedColor.image, view: 'Front', alt: `${product.name} - ${matchedColor.name}` });
     }
     (product.images || []).forEach((img) => {
-      if (img.storage_path && !list.some((x) => x.url === img.storage_path)) {
+      if (isSafeUrl(img.storage_path) && !list.some((x) => x.url === img.storage_path)) {
         list.push({
           url: img.storage_path,
           view: img.view_type || 'Front',
@@ -195,11 +196,17 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
       }
     });
     if (list.length === 0) {
-      const fallback =
-        mainCategory === 'hoodies'
-          ? 'https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=900&q=85'
-          : 'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=900&q=85';
-      list.push({ url: fallback, view: 'Front', alt: product.name });
+      if (mainCategory === 'hoodies') {
+        list.push(
+          { url: '/images/apparel/hoodie-pullover-charcoal.jpg', view: 'Front', alt: `${product.name} Front` },
+          { url: '/images/apparel/hoodie-zipup-navy.jpg', view: 'Back', alt: `${product.name} Alternate` }
+        );
+      } else {
+        list.push(
+          { url: '/images/apparel/tee-combed-ivory.jpg', view: 'Front', alt: `${product.name} Front` },
+          { url: '/images/apparel/tee-oversized-black.jpg', view: 'Back', alt: `${product.name} Back` }
+        );
+      }
     }
     if (activeView !== 'all') {
       const filtered = list.filter((i) => i.view.toLowerCase() === activeView.toLowerCase());
@@ -1007,6 +1014,26 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
         )}
 
         <RecentlyViewedSection />
+      </div>
+
+      {/* Sticky Mobile Checkout Bar */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#FFFFFF]/95 border-t border-[#E5E7EB] px-4 py-3 backdrop-blur-md flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-[11px] text-[#6B7280] font-medium">
+            {totalQuantity} {totalQuantity === 1 ? 'piece' : 'pieces'} · {formatINR(effectiveUnitPrice)}/pc
+          </div>
+          <div className="font-mono text-base font-bold text-[#171717]">
+            {formatINR(orderSubtotal)}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={handleAddToCart}
+          disabled={totalQuantity < 1}
+          className="h-11 px-5 rounded-xl bg-[#171717] hover:bg-[#D97745] disabled:opacity-50 text-white text-xs font-semibold shrink-0 cursor-pointer"
+        >
+          {justAdded ? 'Added to Cart' : 'Add to Cart'}
+        </button>
       </div>
     </div>
   );
