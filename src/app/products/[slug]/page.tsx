@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, use } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -18,7 +19,20 @@ import {
   Layers,
   Minus,
   Plus,
+  Box,
 } from 'lucide-react';
+
+const LazyGarmentViewer = dynamic(
+  () => import('@/components/3d/GarmentViewer').then((m) => m.GarmentViewer),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="w-full h-full flex items-center justify-center bg-[#F7F5F0] text-xs font-medium text-[#6B7280]">
+        Loading 3D Garment Preview...
+      </div>
+    ),
+  }
+);
 import { Product } from '@/types';
 import { formatINR } from '@/lib/utils';
 import { useCart } from '@/context/CartContext';
@@ -59,9 +73,10 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
   const [loading, setLoading] = useState(true);
   const [apiError, setApiError] = useState<string | null>(null);
 
-  // Gallery & Zoom
+  // Gallery & Zoom & Optional 3D Viewer
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [activeView, setActiveView] = useState<'all' | 'Front' | 'Back'>('all');
+  const [viewerMode, setViewerMode] = useState<'photos' | '3d'>('photos');
   const [isZoomed, setIsZoomed] = useState(false);
   const [zoomOrigin, setZoomOrigin] = useState({ x: 50, y: 50 });
 
@@ -475,8 +490,42 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
 
         {/* Two-Column Product Detail */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* LEFT COLUMN: Gallery, Front/Back Views & Zoom */}
+          {/* LEFT COLUMN: Gallery, Front/Back Views, Zoom & Optional 3D Viewer */}
           <div className="lg:col-span-6 space-y-4 lg:sticky lg:top-28">
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1 bg-[#FFFFFF] border border-[#E5E7EB] rounded-xl p-1">
+                <button
+                  type="button"
+                  onClick={() => setViewerMode('photos')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                    viewerMode === 'photos' ? 'bg-[#171717] text-white' : 'text-[#6B7280]'
+                  }`}
+                >
+                  Product Photos
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewerMode('3d')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                    viewerMode === '3d' ? 'bg-[#D97745] text-white' : 'text-[#6B7280]'
+                  }`}
+                >
+                  <Box className="w-3.5 h-3.5" />
+                  <span>360° 3D View</span>
+                </button>
+              </div>
+            </div>
+
+            {viewerMode === '3d' ? (
+              <div className="relative aspect-square w-full bg-[#FFFFFF] border border-[#E5E7EB] rounded-3xl overflow-hidden">
+                <LazyGarmentViewer
+                  category={mainCategory === 'hoodies' ? 'hoodies' : 't-shirts'}
+                  colorHex={colorsList.find((c) => c.name === selectedColor)?.hex || '#171717'}
+                  fallbackImage={activeImage?.url || '/images/apparel/tee-combed-ivory.jpg'}
+                  alt={product.name}
+                />
+              </div>
+            ) : (
             <div
               onMouseMove={(e) => {
                 if (!isZoomed) return;
@@ -541,6 +590,7 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
                 ))}
               </div>
             </div>
+            )}
 
             {/* Thumbnails */}
             {galleryImages.length > 1 && (

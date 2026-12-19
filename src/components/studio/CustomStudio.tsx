@@ -180,6 +180,60 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
   const [selectedElementId, setSelectedElementId] = useState<string | null>('txt_preview_1');
   const [uploadingArtwork, setUploadingArtwork] = useState(false);
 
+  // Undo / Redo History for artworks + textItems
+  const [undoStack, setUndoStack] = useState<{ artworks: ArtworkItem[]; textItems: TextItem[] }[]>([]);
+  const [redoStack, setRedoStack] = useState<{ artworks: ArtworkItem[]; textItems: TextItem[] }[]>([]);
+  const lastHistoryTsRef = useRef(0);
+
+  const pushHistorySnapshot = (force = false) => {
+    const now = Date.now();
+    if (!force && now - lastHistoryTsRef.current < 450) return;
+    lastHistoryTsRef.current = now;
+    setUndoStack((prev) => [...prev.slice(-19), { artworks: [...artworks], textItems: [...textItems] }]);
+    setRedoStack([]);
+  };
+
+  const handleUndo = () => {
+    if (undoStack.length === 0) return;
+    const prevSnapshot = undoStack[undoStack.length - 1];
+    setRedoStack((r) => [...r, { artworks: [...artworks], textItems: [...textItems] }]);
+    setUndoStack((u) => u.slice(0, -1));
+    setArtworks(prevSnapshot.artworks);
+    setTextItems(prevSnapshot.textItems);
+  };
+
+  const handleRedo = () => {
+    if (redoStack.length === 0) return;
+    const nextSnapshot = redoStack[redoStack.length - 1];
+    setUndoStack((u) => [...u, { artworks: [...artworks], textItems: [...textItems] }]);
+    setRedoStack((r) => r.slice(0, -1));
+    setArtworks(nextSnapshot.artworks);
+    setTextItems(nextSnapshot.textItems);
+  };
+
+  const handleResetDesign = () => {
+    pushHistorySnapshot();
+    setArtworks([]);
+    setTextItems([
+      {
+        id: 'txt_preview_1',
+        text: 'PRINTREVE STUDIO',
+        zone: 'front_chest',
+        fontFamily: FONT_OPTIONS[0].value,
+        color: '#171717',
+        scale: 0.6,
+        posX: 0,
+        posY: 0,
+        rotation: 0,
+        align: 'center',
+        isBold: true,
+        isItalic: false,
+        visible: true,
+      },
+    ]);
+    setSelectedElementId('txt_preview_1');
+  };
+
   // 4. Save & Notifications
   const [savingDesign, setSavingDesign] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
@@ -494,6 +548,7 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
           visible: true,
         };
 
+        pushHistorySnapshot(true);
         setArtworks((prev) => [...prev, newArt]);
         setSelectedElementId(newArt.id);
       } else {
@@ -509,6 +564,7 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
 
   const updateActiveArtwork = (updates: Partial<ArtworkItem>) => {
     if (!selectedElementId) return;
+    pushHistorySnapshot();
     setArtworks((prev) =>
       prev.map((a) => (a.id === selectedElementId ? { ...a, ...updates } : a))
     );
@@ -766,14 +822,46 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
           </h1>
         </div>
 
-        {/* Global Save Indicator */}
-        {saveSuccess && (
-          <div className="p-2.5 px-4 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-center gap-2">
-            <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>{saveSuccess}</span>
-            <Link href="/account" className="font-bold underline ml-1">View in Account &rarr;</Link>
-          </div>
-        )}
+        {/* Undo / Redo / Reset + Global Save Indicator */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleUndo}
+            disabled={undoStack.length === 0}
+            title="Undo"
+            className="h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:border-[#D97745] disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Undo</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleRedo}
+            disabled={redoStack.length === 0}
+            title="Redo"
+            className="h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:border-[#D97745] disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <RotateCw className="w-3.5 h-3.5" />
+            <span>Redo</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleResetDesign}
+            title="Reset Design"
+            className="h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:border-rose-400 hover:text-rose-600 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>Reset</span>
+          </button>
+
+          {saveSuccess && (
+            <div className="p-2 px-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-center gap-2">
+              <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>{saveSuccess}</span>
+              <Link href="/account" className="font-bold underline ml-1">View in Account &rarr;</Link>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Main 3-Column Studio Grid */}

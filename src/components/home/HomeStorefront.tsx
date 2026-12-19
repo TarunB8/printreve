@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -11,19 +12,46 @@ import {
   MessageCircle,
   PackageCheck,
   Palette,
-  Ruler,
   ShieldCheck,
   Sparkles,
-  Truck,
-  Upload,
 } from 'lucide-react';
 import { Product } from '@/types';
 import ProductCard from '@/components/catalog/ProductCard';
+import { ScrollReveal } from '@/components/ui/ScrollReveal';
+import { ProductSkeleton } from '@/components/ui/ProductSkeleton';
 import { HOODIE_VARIETIES, TSHIRT_VARIETIES, resolveMainCategory } from '@/lib/catalogScope';
 import { buildWhatsAppUrl } from '@/lib/whatsapp';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { startScroll } from '@/lib/scroll';
 import { DtfStoryZone } from '@/components/landing/DtfStoryZone';
+
+const LazyHero3DScene = dynamic(() => import('@/components/3d/Hero3DScene'), {
+  ssr: false,
+  loading: () => (
+    <div className="w-full h-[360px] sm:h-[420px] lg:h-[460px] rounded-3xl bg-[#F7F5F0] border border-[#E5E7EB] grid grid-cols-2 gap-3 p-4">
+      <div className="relative rounded-2xl overflow-hidden">
+        <Image
+          src="/images/apparel/tee-combed-ivory.jpg"
+          alt="Custom T-Shirt"
+          fill
+          priority
+          className="object-cover"
+          sizes="25vw"
+        />
+      </div>
+      <div className="relative rounded-2xl overflow-hidden">
+        <Image
+          src="/images/apparel/hoodie-pullover-charcoal.jpg"
+          alt="Custom Hoodie"
+          fill
+          priority
+          className="object-cover"
+          sizes="25vw"
+        />
+      </div>
+    </div>
+  ),
+});
 
 const HERO_GALLERY = [
   {
@@ -186,7 +214,7 @@ export default function HomeStorefront() {
 
   return (
     <div className="w-full bg-[#F7F5F0] text-[#171717]">
-      {/* 3. Commercial Hero Banner */}
+      {/* 3. Cinematic 3D Hero Banner */}
       <section className="w-full bg-[#FFFFFF] border-b border-[#E5E7EB]">
         <div className="max-w-[1260px] mx-auto px-4 sm:px-6 py-10 sm:py-14 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
           <div className="lg:col-span-6 space-y-5">
@@ -194,32 +222,38 @@ export default function HomeStorefront() {
               Custom T-Shirts &amp; Hoodies
             </span>
             <h1 className="font-heading text-3xl sm:text-5xl font-bold tracking-tight text-[#171717] leading-[1.12]">
-              Custom Printed T-Shirts &amp; Hoodies Built for Every Order.
+              Your Style. Your Statement.
             </h1>
             <p className="text-sm sm:text-base text-[#6B7280] leading-relaxed max-w-xl">
-              Order single samples or bulk runs for individuals, businesses, college events, teams, and apparel brands. Pick your GSM, split quantities across sizes, and upload artwork directly.
+              Create apparel that represents who you are. Premium quality, personalized designs, and endless possibilities — with multi-size bulk pricing for teams, events, and brands.
             </p>
 
             <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-3 pt-1">
               <Link
-                href="/shop/t-shirts"
-                className="h-12 px-4 sm:px-6 rounded-xl bg-[#171717] hover:bg-[#2c2c2c] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors shadow-xs"
+                href="/shop"
+                className="h-12 px-4 sm:px-6 rounded-xl bg-[#171717] hover:bg-[#2c2c2c] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] shadow-xs"
               >
-                <span>Shop T-Shirts</span>
+                <span>Explore Collection</span>
                 <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                href="/studio"
+                className="h-12 px-4 sm:px-6 rounded-xl bg-[#D97745] hover:bg-[#C26233] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] shadow-xs"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>Customize Your Own</span>
+              </Link>
+              <Link
+                href="/shop/t-shirts"
+                className="h-11 px-4 rounded-xl bg-[#F7F5F0] border border-[#E5E7EB] hover:border-[#D97745] text-[#171717] text-xs font-semibold inline-flex items-center justify-center"
+              >
+                Shop T-Shirts
               </Link>
               <Link
                 href="/shop/hoodies"
-                className="h-12 px-4 sm:px-6 rounded-xl bg-[#D97745] hover:bg-[#C26233] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors shadow-xs"
+                className="h-11 px-4 rounded-xl bg-[#F7F5F0] border border-[#E5E7EB] hover:border-[#D97745] text-[#171717] text-xs font-semibold inline-flex items-center justify-center"
               >
-                <span>Shop Hoodies</span>
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-              <Link
-                href="/bulk-orders"
-                className="col-span-2 sm:col-span-1 h-11 sm:h-12 px-5 rounded-xl bg-[#F7F5F0] border border-[#E5E7EB] hover:border-[#D97745] text-[#171717] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-              >
-                <span>Request Bulk Quote</span>
+                Shop Hoodies
               </Link>
             </div>
 
@@ -239,29 +273,9 @@ export default function HomeStorefront() {
             </div>
           </div>
 
-          {/* Realistic Apparel Visual Grid */}
-          <div className="lg:col-span-6 grid grid-cols-2 gap-3 sm:gap-4">
-            {HERO_GALLERY.map((item) => (
-              <div
-                key={item.label}
-                className="bg-[#F7F5F0] rounded-2xl border border-[#E5E7EB] overflow-hidden group"
-              >
-                <div className="relative aspect-[4/3] w-full overflow-hidden">
-                  <Image
-                    src={item.src}
-                    alt={item.label}
-                    fill
-                    priority
-                    className="object-cover transition-transform duration-500 group-hover:scale-105"
-                    sizes="(max-width: 768px) 50vw, 25vw"
-                  />
-                </div>
-                <div className="p-3 bg-[#FFFFFF] border-t border-[#E5E7EB]">
-                  <div className="text-xs font-bold text-[#171717] truncate">{item.label}</div>
-                  <div className="text-[11px] text-[#6B7280] truncate">{item.sub}</div>
-                </div>
-              </div>
-            ))}
+          {/* Interactive 3D Floating T-Shirt & Hoodie Scene (with static fallback) */}
+          <div className="lg:col-span-6">
+            <LazyHero3DScene />
           </div>
         </div>
       </section>

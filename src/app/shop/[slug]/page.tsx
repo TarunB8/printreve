@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, use } from 'react';
+import React, { useState, useEffect, use, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Search, ArrowUpDown, PackageOpen, AlertCircle, RefreshCw } from 'lucide-react';
@@ -12,8 +12,7 @@ interface CategoryPageProps {
   params: Promise<{ slug: string }>;
 }
 
-export default function DynamicCategoryPage({ params }: CategoryPageProps) {
-  const { slug } = use(params);
+function CategoryPageInner({ slug }: { slug: string }) {
   const searchParams = useSearchParams();
   const initialType = searchParams.get('type') || 'all';
 
@@ -263,5 +262,24 @@ export default function DynamicCategoryPage({ params }: CategoryPageProps) {
         )}
       </div>
     </div>
+  );
+}
+
+export default function DynamicCategoryPage({ params }: CategoryPageProps) {
+  const { slug } = use(params);
+  return (
+    <Suspense
+      fallback={
+        <div className="w-full bg-[#F7F5F0] min-h-screen py-16 px-6 max-w-[1260px] mx-auto">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl p-4 h-[360px] animate-pulse" />
+            ))}
+          </div>
+        </div>
+      }
+    >
+      <CategoryPageInner slug={slug} />
+    </Suspense>
   );
 }

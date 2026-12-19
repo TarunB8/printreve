@@ -77,11 +77,17 @@ export default function Footer() {
       </div>
 
       {/* Bottom Bar */}
-      <div className="max-w-[1260px] mx-auto px-4 sm:px-6 mt-12 pt-6 border-t border-[#E5E7EB] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#6B7280]">
+      <div className="max-w-[1260px] mx-auto px-4 sm:px-6 mt-12 pt-6 border-t border-[#E5E7EB] flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-[#6B7280]">
         <div>
           &copy; 2026 PrintReve. All rights reserved. Prices in INR (₹).
         </div>
-        <div className="flex items-center gap-5">
+        <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-5">
+          <Link href="/printing-services" className="hover:text-[#171717] transition-colors">
+            Shipping &amp; Care
+          </Link>
+          <Link href="/bulk-orders" className="hover:text-[#171717] transition-colors">
+            Return &amp; Proof Policy
+          </Link>
           <Link href="/login" className="hover:text-[#171717] transition-colors">
             Customer Login
           </Link>

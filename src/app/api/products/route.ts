@@ -2,63 +2,82 @@ import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { requireAdmin } from '@/lib/auth-server';
 import { recordAuditLog } from '@/lib/audit-logger';
-import { isSupportedApparelProduct } from '@/lib/catalogScope';
+import { isSupportedApparelProduct, resolveMainCategory } from '@/lib/catalogScope';
 
-// GET products with optional filtering and variant counts
+// GET products with optional filtering, resilient relational joins, and null-safe status handling
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const category = searchParams.get('category');
+    const category = searchParams.get('category')?.toLowerCase().trim();
     const categoryId = searchParams.get('categoryId');
-    const status = searchParams.get('status');
-    const search = searchParams.get('search');
+    const status = searchParams.get('status')?.trim();
+    const search = searchParams.get('search')?.trim().toLowerCase();
     const includeDetails = searchParams.get('includeDetails') === 'true';
     const includeUnsupported = searchParams.get('includeUnsupported') === 'true';
 
-    let query = supabase.from('products').select(
-      includeDetails
-        ? '*, category_rel:categories(*), variants:product_variants(*), images:product_images(*), bulk_price_tiers(*)'
-        : '*, category_rel:categories(*), variants:product_variants(id)'
-    );
+    const fullSelect = includeDetails
+      ? '*, category_rel:categories(*), variants:product_variants(*), images:product_images(*), bulk_price_tiers(*)'
+      : '*, category_rel:categories(*), variants:product_variants(id)';
 
-    if (categoryId && categoryId !== 'all') {
-      query = query.eq('category_id', categoryId);
-    } else if (category && category !== 'all' && category !== 't-shirts') {
-      query = query.eq('category', category);
+    let { data, error } = await supabase
+      .from('products')
+      .select(fullSelect)
+      .order('created_at', { ascending: false });
+
+    // Fallback if a relational join (e.g. bulk_price_tiers) is not yet in PostgREST schema cache
+    if (error && includeDetails) {
+      const fallbackRes = await supabase
+        .from('products')
+        .select('*, category_rel:categories(*), variants:product_variants(*), images:product_images(*)')
+        .order('created_at', { ascending: false });
+      data = fallbackRes.data;
+      error = fallbackRes.error;
     }
 
-    if (status && status !== 'all') {
-      if (status.toLowerCase() === 'published') {
-        query = query.or('status.ilike.published,status.is.null').neq('is_published', false);
-      } else {
-        query = query.eq('status', status);
-      }
-    }
-
-    if (search && search.trim()) {
-      const q = `%${search.trim()}%`;
-      query = query.or(`name.ilike.${q},style.ilike.${q},fabric.ilike.${q},slug.ilike.${q}`);
-    }
-
-    query = query.order('created_at', { ascending: false });
-
-    const { data, error } = await query;
     if (error) {
       return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }
 
-    let products = data || [];
+    let products = Array.isArray(data) ? data : [];
+
+    // Null-safe, case-insensitive status & is_published filtering
+    if (status && status.toLowerCase() !== 'all') {
+      if (status.toLowerCase() === 'published') {
+        products = products.filter(
+          (p: any) =>
+            (!p.status || String(p.status).toLowerCase() === 'published') &&
+            p.is_published !== false
+        );
+      } else {
+        products = products.filter(
+          (p: any) => String(p.status || '').toLowerCase() === status.toLowerCase()
+        );
+      }
+    }
+
     if (!includeUnsupported) {
       products = products.filter((p: any) => isSupportedApparelProduct(p));
     }
-    if (category === 't-shirts') {
-      products = products.filter(
-        (p: any) =>
-          p.category === 't-shirts' ||
-          p.category === 'round-neck-t-shirts' ||
-          p.category === 'polo-t-shirts' ||
-          p.category_rel?.slug === 't-shirts'
-      );
+
+    if (categoryId && categoryId !== 'all') {
+      products = products.filter((p: any) => p.category_id === categoryId);
+    } else if (category && category !== 'all') {
+      if (category === 't-shirts' || category === 'hoodies') {
+        products = products.filter((p: any) => resolveMainCategory(p) === category);
+      } else {
+        products = products.filter(
+          (p: any) =>
+            String(p.category || '').toLowerCase() === category ||
+            String(p.category_rel?.slug || '').toLowerCase() === category
+        );
+      }
+    }
+
+    if (search) {
+      products = products.filter((p: any) => {
+        const hay = `${p.name || ''} ${p.style || ''} ${p.fit || ''} ${p.fabric || ''} ${p.slug || ''}`.toLowerCase();
+        return hay.includes(search);
+      });
     }
 
     return NextResponse.json({ success: true, products });

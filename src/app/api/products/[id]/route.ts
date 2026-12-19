@@ -10,16 +10,31 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+    const cleanId = decodeURIComponent(id).trim();
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId);
 
     // Fetch product with joined category, variants, images, and tiers
-    const { data: product, error } = await supabase
+    let { data: product, error } = await supabase
       .from('products')
       .select('*, category_rel:categories(*), variants:product_variants(*), images:product_images(*), bulk_price_tiers(*)')
-      .eq(isUuid ? 'id' : 'slug', id)
-      .single();
+      .eq(isUuid ? 'id' : 'slug', cleanId)
+      .maybeSingle();
 
-    if (error || !product) {
+    if (error) {
+      const fallbackRes = await supabase
+        .from('products')
+        .select('*, category_rel:categories(*), variants:product_variants(*), images:product_images(*)')
+        .eq(isUuid ? 'id' : 'slug', cleanId)
+        .maybeSingle();
+      product = fallbackRes.data;
+      error = fallbackRes.error;
+    }
+
+    if (error) {
+      return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    }
+
+    if (!product) {
       return NextResponse.json({ success: false, error: 'Product not found' }, { status: 404 });
     }
 
