@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import AnnouncementsAndReviewsPanel from '@/components/admin/AnnouncementsAndReviewsPanel';
 import {
   Package,
   Layers,
@@ -95,7 +96,7 @@ export default function AdminPage() {
 
   // Navigation tab
   const [activeTab, setActiveTab] = useState<
-    'overview' | 'products' | 'categories' | 'bulk-pricing' | 'orders' | 'quotes' | 'payments' | 'wallets' | 'storage'
+    'overview' | 'products' | 'categories' | 'bulk-pricing' | 'orders' | 'quotes' | 'payments' | 'wallets' | 'announcements' | 'storage'
   >('overview');
 
   // Phase 7 Payment Management States
@@ -1304,6 +1305,7 @@ export default function AdminPage() {
             { id: 'quotes', label: 'Bulk Quotations', count: quotes.length },
             { id: 'payments', label: 'Payments & Ledger', count: allPaymentRecords.length },
             { id: 'wallets', label: 'Customer Wallets', count: customerProfiles.length },
+            { id: 'announcements', label: 'Announcements & Reviews', count: null },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -2632,6 +2634,10 @@ export default function AdminPage() {
               </table>
             </div>
           </div>
+        )}
+
+        {activeTab === 'announcements' && (
+          <AnnouncementsAndReviewsPanel authFetch={authFetch} />
         )}
       </main>
 

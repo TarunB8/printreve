@@ -7,6 +7,7 @@ import { ShoppingBag, User, Menu, X, ChevronDown } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import AuthModal from '@/components/auth/AuthModal';
+import AnnouncementBar from '@/components/layout/AnnouncementBar';
 import SearchAutocomplete from '@/components/layout/SearchAutocomplete';
 import { HOODIE_VARIETIES, TSHIRT_VARIETIES } from '@/lib/catalogScope';
 
@@ -31,18 +32,8 @@ export default function Navbar() {
   return (
     <>
       <div className="sticky top-0 z-40 w-full">
-        {/* 1. Announcement Bar */}
-        <div className="bg-[#171717] text-[#F7F5F0] text-[11px] sm:text-xs py-2 px-4 text-center border-b border-white/10">
-          <div className="max-w-[1260px] mx-auto flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-            <span className="font-medium">
-              Custom T-Shirts &amp; Hoodies for Teams, Events &amp; Brands
-            </span>
-            <span className="hidden sm:inline text-white/35">|</span>
-            <span className="text-[#E88758] font-semibold">
-              Volume Pricing from 5+ Pieces · Digital Proof Before Printing
-            </span>
-          </div>
-        </div>
+        {/* 1. Dynamic Announcement Bar */}
+        <AnnouncementBar />
 
         {/* 2. Main Navigation Header */}
         <header className="w-full bg-[#FFFFFF]/95 text-[#171717] border-b border-[#E5E7EB] backdrop-blur-md">
