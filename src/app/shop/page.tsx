@@ -38,8 +38,7 @@ function ShopContent() {
   const [selectedColor, setSelectedColor] = useState<string>('all');
   const [selectedSize, setSelectedSize] = useState<string>('all');
   const [selectedPriceRange, setSelectedPriceRange] = useState<string>('all');
-  const [sortBy, setSortBy] = useState<'newest' | 'price-asc' | 'price-desc'>('newest');
-  const [previewQty, setPreviewQty] = useState<number>(1);
+  const [sortBy, setSortBy] = useState<'recommended' | 'gsm-asc' | 'gsm-desc' | 'price-asc' | 'price-desc'>('recommended');
 
   useEffect(() => {
     const qParam = searchParams.get('q');
@@ -112,6 +111,17 @@ function ShopContent() {
     return sz.size > 0 ? Array.from(sz) : ['S', 'M', 'L', 'XL', 'XXL'];
   }, [products]);
 
+  const availableGsmBuckets = useMemo(() => {
+    const buckets = [
+      { id: 'under-180', label: 'Below 180 GSM', match: (g: number) => g > 0 && g < 180 },
+      { id: '180-199', label: '180–199 GSM', match: (g: number) => g >= 180 && g <= 199 },
+      { id: '200-219', label: '200–219 GSM', match: (g: number) => g >= 200 && g <= 219 },
+      { id: '220-249', label: '220–249 GSM', match: (g: number) => g >= 220 && g <= 249 },
+      { id: '250+', label: '250+ GSM', match: (g: number) => g >= 250 },
+    ];
+    return buckets.filter((b) => products.some((p) => b.match(Number(p.gsm || 0))));
+  }, [products]);
+
   const varietyOptions = useMemo(() => {
     if (selectedCategory === 't-shirts') return TSHIRT_VARIETIES;
     if (selectedCategory === 'hoodies') return HOODIE_VARIETIES;
@@ -148,13 +158,13 @@ function ShopContent() {
           selectedFabric === 'all' ||
           (p.fabric || '').toLowerCase().includes(selectedFabric.toLowerCase());
 
-        const gsm = p.gsm || 0;
+        const gsm = Number(p.gsm || 0);
         let matchesGsm = true;
-        if (selectedGsmRange === '160-180') matchesGsm = gsm >= 150 && gsm <= 180;
-        else if (selectedGsmRange === '180-220') matchesGsm = gsm > 180 && gsm <= 220;
-        else if (selectedGsmRange === '220-280') matchesGsm = gsm > 220 && gsm <= 280;
-        else if (selectedGsmRange === '280-380') matchesGsm = gsm > 280 && gsm <= 380;
-        else if (selectedGsmRange === '380+') matchesGsm = gsm > 380;
+        if (selectedGsmRange === 'under-180') matchesGsm = gsm > 0 && gsm < 180;
+        else if (selectedGsmRange === '180-199') matchesGsm = gsm >= 180 && gsm <= 199;
+        else if (selectedGsmRange === '200-219') matchesGsm = gsm >= 200 && gsm <= 219;
+        else if (selectedGsmRange === '220-249') matchesGsm = gsm >= 220 && gsm <= 249;
+        else if (selectedGsmRange === '250+') matchesGsm = gsm >= 250;
 
         const fitVal = (p.fit || p.style || '').toLowerCase();
         const matchesFit = selectedFit === 'all' || fitVal === selectedFit.toLowerCase();
@@ -194,9 +204,15 @@ function ShopContent() {
         }
         const priceA = Number(a.base_price || a.price || 0);
         const priceB = Number(b.base_price || b.price || 0);
+        const gsmA = Number(a.gsm || 999);
+        const gsmB = Number(b.gsm || 999);
+        const orderA = Number(a.display_order ?? 100);
+        const orderB = Number(b.display_order ?? 100);
+        if (sortBy === 'gsm-asc') return gsmA - gsmB || priceA - priceB;
+        if (sortBy === 'gsm-desc') return gsmB - gsmA || priceB - priceA;
         if (sortBy === 'price-asc') return priceA - priceB;
         if (sortBy === 'price-desc') return priceB - priceA;
-        return new Date(b.created_at || '').getTime() - new Date(a.created_at || '').getTime();
+        return orderA - orderB || gsmA - gsmB;
       });
   }, [
     products,
@@ -222,7 +238,7 @@ function ShopContent() {
     setSelectedColor('all');
     setSelectedSize('all');
     setSelectedPriceRange('all');
-    setSortBy('newest');
+    setSortBy('recommended');
   };
 
   return (
@@ -341,11 +357,9 @@ function ShopContent() {
               className="h-9 px-2.5 rounded-xl border border-[#E5E7EB] bg-[#F7F5F0] text-xs font-medium text-[#171717]"
             >
               <option value="all">GSM: All</option>
-              <option value="160-180">150–180 GSM</option>
-              <option value="180-220">180–220 GSM</option>
-              <option value="220-280">220–280 GSM</option>
-              <option value="280-380">280–380 GSM</option>
-              <option value="380+">380+ GSM</option>
+              {availableGsmBuckets.map((b) => (
+                <option key={b.id} value={b.id}>{b.label}</option>
+              ))}
             </select>
 
             <select
@@ -397,28 +411,16 @@ function ShopContent() {
               <option value="1500+">₹1,500+</option>
             </select>
 
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {[1, 25, 50, 100].map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  onClick={() => setPreviewQty(q)}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
-                    previewQty === q
-                      ? 'bg-[#171717] text-white border-[#171717]'
-                      : 'bg-[#F7F5F0] text-[#6B7280] border-[#E5E7EB] hover:border-[#D97745]'
-                  }`}
-                >
-                  {q}pc
-                </button>
-              ))}
+            <div className="flex items-center gap-1.5">
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as any)}
                 aria-label="Sort products"
                 className="flex-1 min-w-0 h-9 px-2.5 rounded-xl border border-[#E5E7EB] bg-[#F7F5F0] text-xs font-medium text-[#171717]"
               >
-                <option value="newest">Newest</option>
+                <option value="recommended">Recommended</option>
+                <option value="gsm-asc">GSM: Low–High</option>
+                <option value="gsm-desc">GSM: High–Low</option>
                 <option value="price-asc">Price: Low–High</option>
                 <option value="price-desc">Price: High–Low</option>
               </select>
@@ -528,7 +530,7 @@ function ShopContent() {
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
             {filteredProducts.map((p) => (
-              <ProductCard key={p.id} product={p} previewQuantity={previewQty} />
+              <ProductCard key={p.id} product={p} />
             ))}
           </div>
         )}

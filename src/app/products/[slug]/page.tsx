@@ -654,56 +654,11 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
               </div>
             )}
 
-            {/* Interactive Quantity-Wise Price Slabs */}
-            {activeTiers.length > 0 && (
-              <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-3xl p-6 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#171717]">
-                    2. Quantity-Wise Pricing Slabs
-                  </span>
-                  <span className="text-[11px] text-[#6B7280]">Click a tier to apply</span>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  {activeTiers.map((tier) => {
-                    const isActive = pricing.activeTier?.id === tier.id;
-                    return (
-                      <button
-                        key={tier.id}
-                        type="button"
-                        onClick={() => applyTierPresetQuantity(tier.min_quantity)}
-                        className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
-                          isActive
-                            ? 'border-[#D97745] bg-[#F7F5F0] ring-1 ring-[#D97745]'
-                            : 'border-[#E5E7EB] bg-[#FFFFFF] hover:border-[#D97745]'
-                        }`}
-                      >
-                        <div className="text-[11px] font-semibold text-[#6B7280]">
-                          {tier.min_quantity}
-                          {tier.max_quantity ? `–${tier.max_quantity}` : '+'} pcs
-                        </div>
-                        <div className="font-mono text-sm font-bold text-[#171717] mt-0.5">
-                          {formatINR(tier.unit_price)}
-                          <span className="text-[10px] font-normal text-[#6B7280]"> / pc</span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {pricing.nextTier && pricing.unitsToNextTier > 0 && (
-                  <p className="text-xs text-[#D97745] font-medium pt-1">
-                    Add {pricing.unitsToNextTier} more piece(s) to unlock {formatINR(pricing.nextTier.unit_price)}/pc!
-                  </p>
-                )}
-              </div>
-            )}
-
-            {/* Multiple-Size Quantity Matrix */}
+            {/* 2. Multiple-Size Quantity Matrix */}
             <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-3xl p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-[#171717]">
-                  3. Select Quantities by Size
+                  2. Select Quantities by Size
                 </span>
                 <span className="font-mono text-xs font-bold text-[#D97745]">
                   Total: {totalQuantity} {totalQuantity === 1 ? 'piece' : 'pieces'}
@@ -747,7 +702,7 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
                           max={maxStock ?? undefined}
                           disabled={outOfStock}
                           value={qty}
-                          onChange={(e) => updateSizeQty(sz, parseInt(e.target.value, 10) || 0)}
+                          onChange={(e) => updateSizeQty(sz, Math.max(0, parseInt(e.target.value, 10) || 0))}
                           aria-label={`Quantity for size ${sz}`}
                           className="w-12 h-7 text-center font-mono text-xs font-bold rounded-lg border border-[#E5E7EB] bg-[#FFFFFF] text-[#171717]"
                         />
@@ -765,7 +720,117 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
                   );
                 })}
               </div>
+              {Number(product.min_order_quantity || 1) > 1 && (
+                <p className="text-[11px] text-[#6B7280]">
+                  Minimum order quantity for this garment: <strong>{product.min_order_quantity} pieces</strong>.
+                </p>
+              )}
             </div>
+
+            {/* 3. Product-Specific Bulk Pricing Table (Auto-highlighted by totalQuantity) */}
+            {activeTiers.length > 0 && (
+              <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-3xl p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#171717]">
+                    3. Quantity-Based Pricing Table
+                  </span>
+                  <span className="text-[11px] text-[#6B7280]">Updates automatically</span>
+                </div>
+
+                <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] text-xs">
+                  <div className="grid grid-cols-3 px-3.5 py-2 bg-[#F7F5F0] border-b border-[#E5E7EB] font-semibold text-[#6B7280]">
+                    <span>Quantity Range</span>
+                    <span>Price / Piece</span>
+                    <span className="text-right">Status</span>
+                  </div>
+                  <div className="divide-y divide-[#E5E7EB]">
+                    {activeTiers.map((tier) => {
+                      const isActive = totalQuantity > 0 && pricing.activeTier?.id === tier.id;
+                      return (
+                        <div
+                          key={tier.id}
+                          className={`grid grid-cols-3 px-3.5 py-2.5 items-center transition-colors ${
+                            isActive ? 'bg-[#D97745]/10 font-bold text-[#171717]' : 'bg-[#FFFFFF] text-[#171717]'
+                          }`}
+                        >
+                          <span>
+                            {tier.min_quantity}
+                            {tier.max_quantity ? `–${tier.max_quantity}` : '+'} pcs
+                          </span>
+                          <span className="font-mono">{formatINR(tier.unit_price)}</span>
+                          <span className="text-right">
+                            {isActive ? (
+                              <span className="inline-block px-2 py-0.5 rounded-full bg-[#D97745] text-white text-[10px] font-semibold">
+                                Active Tier
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-[#6B7280]">—</span>
+                            )}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Live Pricing Summary immediately below table */}
+                <div className="bg-[#F7F5F0] border border-[#E5E7EB] rounded-2xl p-4 space-y-2 text-xs">
+                  <div className="flex justify-between text-[#6B7280]">
+                    <span>Total Selected Quantity</span>
+                    <span className="font-mono font-bold text-[#171717]">{totalQuantity} pcs</span>
+                  </div>
+                  <div className="flex justify-between text-[#6B7280]">
+                    <span>Retail Price / Piece</span>
+                    <span className="font-mono text-[#171717]">{formatINR(basePrice)}</span>
+                  </div>
+                  <div className="flex justify-between text-[#6B7280]">
+                    <span>Applicable Bulk Price / Piece</span>
+                    <span className="font-mono font-bold text-[#171717]">
+                      {totalQuantity > 0 ? formatINR(pricing.unitPrice) : '—'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-[#6B7280]">
+                    <span>Product Subtotal</span>
+                    <span className="font-mono font-bold text-[#171717]">
+                      {formatINR(totalQuantity > 0 ? pricing.subtotal : 0)}
+                    </span>
+                  </div>
+                  {printSurchargePerUnit > 0 && totalQuantity > 0 && (
+                    <div className="flex justify-between text-[#6B7280]">
+                      <span>Printing Charges ({placement.replace(/_/g, ' ')})</span>
+                      <span className="font-mono font-bold text-[#171717]">
+                        +{formatINR(printSurchargePerUnit * totalQuantity)}
+                      </span>
+                    </div>
+                  )}
+                  {pricing.bulkSavings > 0 && totalQuantity > 0 && (
+                    <div className="flex justify-between text-emerald-700 font-semibold">
+                      <span>Total Savings vs Retail</span>
+                      <span className="font-mono">-{formatINR(pricing.bulkSavings)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-sm font-bold text-[#171717] pt-2 border-t border-[#E5E7EB]">
+                    <span>Estimated Order Total</span>
+                    <span className="font-mono text-[#D97745]">
+                      {formatINR(totalQuantity > 0 ? orderSubtotal : 0)}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#6B7280]">
+                    Shipping &amp; applicable taxes are calculated at checkout.
+                  </p>
+                </div>
+
+                {totalQuantity > 0 && pricing.nextTier && pricing.unitsToNextTier > 0 && (
+                  <div className="p-3 rounded-xl bg-[#FFFFFF] border border-[#D97745]/35 text-xs text-[#171717]">
+                    Add <strong>{pricing.unitsToNextTier}</strong> more piece
+                    {pricing.unitsToNextTier === 1 ? '' : 's'} to unlock{' '}
+                    <strong className="text-[#D97745]">{formatINR(pricing.nextTier.unit_price)}/piece</strong>{' '}
+                    (estimated garment total at {pricing.nextTier.min_quantity} pcs:{' '}
+                    {formatINR(pricing.nextTier.min_quantity * Number(pricing.nextTier.unit_price))}).
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Optional Direct Branding & Customization */}
             <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-3xl p-6 space-y-4">
@@ -936,21 +1001,31 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={handleAddToCart}
-                disabled={totalQuantity < 1}
-                className="w-full h-12 rounded-xl bg-[#171717] hover:bg-[#D97745] disabled:opacity-50 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
-              >
-                {justAdded ? (
-                  <>
-                    <Check className="w-4 h-4" />
-                    <span>Added {totalQuantity} Piece(s) to Cart</span>
-                  </>
-                ) : (
-                  <span>Add to Cart — {formatINR(orderSubtotal)}</span>
-                )}
-              </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleAddToCart}
+                  disabled={totalQuantity < Math.max(1, Number(product.min_order_quantity || 1))}
+                  className="w-full h-12 rounded-xl bg-[#171717] hover:bg-[#D97745] disabled:opacity-50 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  {justAdded ? (
+                    <>
+                      <Check className="w-4 h-4" />
+                      <span>Added {totalQuantity} Piece(s) to Cart</span>
+                    </>
+                  ) : totalQuantity < Math.max(1, Number(product.min_order_quantity || 1)) ? (
+                    <span>Select at least {Math.max(1, Number(product.min_order_quantity || 1))} pc</span>
+                  ) : (
+                    <span>Add to Cart — {formatINR(orderSubtotal)}</span>
+                  )}
+                </button>
+                <Link
+                  href="/bulk-orders#bulk-quote-form"
+                  className="w-full h-12 rounded-xl bg-[#F7F5F0] border border-[#E5E7EB] hover:border-[#D97745] text-[#171717] font-semibold text-sm flex items-center justify-center transition-colors"
+                >
+                  Request Bulk Quote
+                </Link>
+              </div>
             </div>
           </div>
         </div>

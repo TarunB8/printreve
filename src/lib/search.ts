@@ -311,8 +311,8 @@ export function rankProducts(products: Product[], rawQuery: string, limit = 12):
     const nameNorm = normalizeSearchText(p.name);
     const nameCompact = compactAlnum(p.name);
     const nameWords = nameNorm.split(' ').filter(Boolean);
-    const catNorm = normalizeSearchText(`${p.category || ''} ${p.style || ''} ${p.slug || ''}`);
-    const fabricNorm = normalizeSearchText(`${p.fabric || ''} ${p.fit || ''}`);
+    const catNorm = normalizeSearchText(`${p.category || ''} ${p.subcategory || ''} ${p.collection_name || ''} ${p.style || ''} ${p.slug || ''}`);
+    const fabricNorm = normalizeSearchText(`${p.gsm ? `${p.gsm} gsm ${p.gsm}` : ''} ${p.fabric || ''} ${p.fabric_composition || ''} ${p.fabric_finish || ''} ${p.fit || ''} ${p.intended_usage || ''}`);
     const descNorm = normalizeSearchText(p.description || '');
     const allWords = Array.from(new Set([...nameWords, ...catNorm.split(' '), ...fabricNorm.split(' ')])).filter(Boolean);
 

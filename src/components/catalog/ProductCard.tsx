@@ -7,11 +7,9 @@ import { Sparkles } from 'lucide-react';
 import { Product } from '@/types';
 import { formatINR } from '@/lib/utils';
 import { resolveMainCategory } from '@/lib/catalogScope';
-import { calculateQuantityTierPricing } from '@/lib/pricing';
 
 interface ProductCardProps {
   product: Product;
-  previewQuantity?: number;
 }
 
 const FALLBACK_BY_CAT = {
@@ -63,7 +61,7 @@ function sanitizeImage(url: string | undefined, category?: string, slug?: string
   return url;
 }
 
-export default function ProductCard({ product, previewQuantity = 1 }: ProductCardProps) {
+export default function ProductCard({ product }: ProductCardProps) {
   const [selectedColorIndex, setSelectedColorIndex] = useState(0);
 
   const primaryGalleryImg =
@@ -97,9 +95,6 @@ export default function ProductCard({ product, previewQuantity = 1 }: ProductCar
       : null;
   const lowestBulkPrice = bestBulkTier ? Number(bestBulkTier.unit_price) : null;
   const minBulkQty = bestBulkTier ? Number(bestBulkTier.min_quantity) : null;
-
-  const qtyPricing = calculateQuantityTierPricing(basePrice, activeTiers, previewQuantity);
-  const shownPrice = previewQuantity > 1 ? qtyPricing.unitPrice : basePrice;
 
   const specParts: string[] = [];
   if (product.gsm) specParts.push(`${product.gsm} GSM`);
@@ -173,21 +168,26 @@ export default function ProductCard({ product, previewQuantity = 1 }: ProductCar
 
       {/* Price, Bulk Hint & Actions */}
       <div className="pt-3.5 mt-3.5 border-t border-[#E5E7EB] space-y-2.5">
-        <div className="flex items-baseline justify-between gap-2">
-          <div>
-            <span className="text-base sm:text-lg font-bold text-[#171717] font-mono">
-              {formatINR(shownPrice)}
-            </span>
-            <span className="text-[10px] text-[#6B7280] ml-1">
-              / pc{previewQuantity > 1 ? ` (${previewQuantity}+)` : ''}
+        <div className="space-y-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[11px] font-medium text-[#6B7280]">Retail Price</span>
+            <span className="text-base font-bold text-[#171717] font-mono">
+              {formatINR(basePrice)}
+              <span className="text-[10px] font-normal text-[#6B7280]"> / pc</span>
             </span>
           </div>
           {lowestBulkPrice && lowestBulkPrice < basePrice ? (
-            <span className="text-[10px] font-semibold text-[#D97745]">
-              From {formatINR(lowestBulkPrice)} ({minBulkQty}+ pcs)
-            </span>
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-[11px] font-medium text-[#D97745]">Bulk Price</span>
+              <span className="text-xs font-bold text-[#D97745]">
+                From {formatINR(lowestBulkPrice)}/pc at {minBulkQty}+ pcs
+              </span>
+            </div>
           ) : (
-            <span className="text-[10px] text-[#6B7280]">Bulk tiers available</span>
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-[11px] text-[#6B7280]">Bulk Tiers</span>
+              <span className="text-[11px] text-[#6B7280]">Available on product page</span>
+            </div>
           )}
         </div>
 

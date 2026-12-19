@@ -104,9 +104,16 @@ export interface Product {
   name: string;
   category: ApparelCategory;
   category_id?: string;
+  subcategory?: string | null;
+  collection_name?: string | null;
   style?: string;
   quality_level?: string;
   fit?: string;
+  fabric_composition?: string | null;
+  fabric_finish?: string | null;
+  intended_usage?: string | null;
+  display_order?: number;
+  min_order_quantity?: number;
   printing_options?: string[];
   base_price?: number;
   price: number; // Base unit price for 1-4 units

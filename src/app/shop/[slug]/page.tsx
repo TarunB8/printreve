@@ -8,6 +8,7 @@ import { Product } from '@/types';
 import ProductCard from '@/components/catalog/ProductCard';
 import { HOODIE_VARIETIES, TSHIRT_VARIETIES, resolveMainCategory } from '@/lib/catalogScope';
 import { rankProducts } from '@/lib/search';
+import { formatINR } from '@/lib/utils';
 
 interface CategoryPageProps {
   params: Promise<{ slug: string }>;
@@ -30,8 +31,7 @@ function CategoryPageInner({ slug }: { slug: string }) {
   const [apiError, setApiError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedType, setSelectedType] = useState(initialType);
-  const [sortBy, setSortBy] = useState<'newest' | 'price-asc' | 'price-desc'>('newest');
-  const [previewQty, setPreviewQty] = useState<number>(1);
+  const [sortBy, setSortBy] = useState<'recommended' | 'gsm-asc' | 'gsm-desc' | 'price-asc' | 'price-desc'>('recommended');
 
   useEffect(() => {
     const t = searchParams.get('type');
@@ -129,9 +129,15 @@ function CategoryPageInner({ slug }: { slug: string }) {
         }
         const priceA = Number(a.base_price || a.price || 0);
         const priceB = Number(b.base_price || b.price || 0);
+        const gsmA = Number(a.gsm || 999);
+        const gsmB = Number(b.gsm || 999);
+        const orderA = Number(a.display_order ?? 100);
+        const orderB = Number(b.display_order ?? 100);
+        if (sortBy === 'gsm-asc') return gsmA - gsmB || priceA - priceB;
+        if (sortBy === 'gsm-desc') return gsmB - gsmA || priceB - priceA;
         if (sortBy === 'price-asc') return priceA - priceB;
         if (sortBy === 'price-desc') return priceB - priceA;
-        return new Date(b.created_at || '').getTime() - new Date(a.created_at || '').getTime();
+        return orderA - orderB || gsmA - gsmB;
       });
   })();
 
@@ -196,23 +202,6 @@ function CategoryPageInner({ slug }: { slug: string }) {
           </div>
 
           <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] text-[#6B7280] font-medium">Prices for:</span>
-              {[1, 25, 50, 100].map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  onClick={() => setPreviewQty(q)}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
-                    previewQty === q
-                      ? 'bg-[#171717] text-white border-[#171717]'
-                      : 'bg-[#F7F5F0] text-[#6B7280] border-[#E5E7EB] hover:border-[#D97745]'
-                  }`}
-                >
-                  {q} pc{q > 1 ? 's' : ''}
-                </button>
-              ))}
-            </div>
             <span className="text-xs text-[#6B7280] font-medium">
               {filteredProducts.length} product(s)
             </span>
@@ -223,7 +212,9 @@ function CategoryPageInner({ slug }: { slug: string }) {
                 onChange={(e) => setSortBy(e.target.value as any)}
                 className="h-9 px-3 rounded-xl border border-[#E5E7EB] text-xs font-semibold text-[#171717] bg-[#F7F5F0] focus:outline-none"
               >
-                <option value="newest">Sort: Newest</option>
+                <option value="recommended">Recommended</option>
+                <option value="gsm-asc">GSM: Low to High</option>
+                <option value="gsm-desc">GSM: High to Low</option>
                 <option value="price-asc">Price: Low to High</option>
                 <option value="price-desc">Price: High to Low</option>
               </select>
@@ -283,11 +274,86 @@ function CategoryPageInner({ slug }: { slug: string }) {
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-            {filteredProducts.map((p) => (
-              <ProductCard key={p.id} product={p} previewQuantity={previewQty} />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
+              {filteredProducts.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+
+            {filteredProducts.length >= 2 && (
+              <section className="mt-12 bg-[#FFFFFF] border border-[#E5E7EB] rounded-2xl p-5 sm:p-6">
+                <h2 className="font-heading text-lg font-bold text-[#171717] mb-1">
+                  Compare GSM &amp; Material Options
+                </h2>
+                <p className="text-xs text-[#6B7280] mb-4">
+                  Compare fabric weight, material, fit, and starting bulk prices across {pageTitle.toLowerCase()}.
+                </p>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse min-w-[520px]">
+                    <thead>
+                      <tr className="border-b border-[#E5E7EB] text-[#6B7280]">
+                        <th className="py-2.5 pr-4 font-semibold">Specification</th>
+                        {filteredProducts.slice(0, 4).map((p) => (
+                          <th key={p.id} className="py-2.5 px-3 font-bold text-[#171717]">
+                            <Link href={`/products/${p.slug}`} className="hover:text-[#D97745]">
+                              {p.name}
+                            </Link>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E5E7EB]">
+                      <tr>
+                        <td className="py-2.5 pr-4 font-medium text-[#6B7280]">GSM</td>
+                        {filteredProducts.slice(0, 4).map((p) => (
+                          <td key={p.id} className="py-2.5 px-3 font-mono font-semibold text-[#171717]">
+                            {p.gsm ? `${p.gsm} GSM` : '—'}
+                          </td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <td className="py-2.5 pr-4 font-medium text-[#6B7280]">Material</td>
+                        {filteredProducts.slice(0, 4).map((p) => (
+                          <td key={p.id} className="py-2.5 px-3 text-[#171717]">
+                            {p.fabric || '—'}
+                          </td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <td className="py-2.5 pr-4 font-medium text-[#6B7280]">Fit</td>
+                        {filteredProducts.slice(0, 4).map((p) => (
+                          <td key={p.id} className="py-2.5 px-3 text-[#171717]">
+                            {p.fit || p.style || 'Regular Fit'}
+                          </td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <td className="py-2.5 pr-4 font-medium text-[#6B7280]">Retail Price</td>
+                        {filteredProducts.slice(0, 4).map((p) => (
+                          <td key={p.id} className="py-2.5 px-3 font-mono font-bold text-[#171717]">
+                            {formatINR(Number(p.base_price || p.price || 0))}
+                          </td>
+                        ))}
+                      </tr>
+                      <tr>
+                        <td className="py-2.5 pr-4 font-medium text-[#6B7280]">Bulk Starting Price</td>
+                        {filteredProducts.slice(0, 4).map((p) => {
+                          const tiers = (p.bulk_price_tiers || []).filter((t) => t.is_active !== false);
+                          const best = tiers.slice().sort((a, b) => Number(a.unit_price) - Number(b.unit_price))[0];
+                          return (
+                            <td key={p.id} className="py-2.5 px-3 font-semibold text-[#D97745]">
+                              {best ? `From ${formatINR(best.unit_price)} (${best.min_quantity}+ pcs)` : 'On product page'}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+          </>
         )}
       </div>
     </div>
