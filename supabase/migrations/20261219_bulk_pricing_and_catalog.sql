@@ -49,6 +49,29 @@ VALUES
   ('Sports & Dry-Fit Polyester Tee (Template)', 'sports-dry-fit-polyester-tee-template', '160 GSM moisture-wicking micro-mesh dry-fit T-shirt for marathons and sports teams.', 't-shirts', 'sports', 329, 'Micro-Mesh Dry-Fit', '100% Polyester', 160, 'Athletic Fit', 10, 'Draft', false, ARRAY['S','M','L','XL','XXL'], '[{"name":"Navy","hex":"#1E293B"},{"name":"Black","hex":"#171717"}]'::jsonb),
   ('Budget Promotional Event Tee (Template)', 'budget-promotional-event-tee-template', '160 GSM lightweight cotton-blend T-shirt tailored for large college fests and campaigns.', 't-shirts', 'promotional', 249, 'Lightweight Cotton Blend', 'Cotton / Poly Blend', 160, 'Regular Fit', 25, 'Draft', false, ARRAY['S','M','L','XL','XXL'], '[{"name":"Ivory","hex":"#F4F1EA"},{"name":"Black","hex":"#171717"}]'::jsonb),
   ('Classic Pullover Fleece Hoodie (Template)', 'classic-pullover-fleece-hoodie-template', '320 GSM brushed cotton fleece pullover hoodie with kangaroo pocket.', 'hoodies', 'pullover', 899, 'Brushed Cotton Fleece', '80% Cotton / 20% Polyester', 320, 'Regular Fit', 1, 'Draft', false, ARRAY['S','M','L','XL','XXL'], '[{"name":"Charcoal","hex":"#27272A"},{"name":"Navy","hex":"#1E293B"}]'::jsonb),
-  ('Oversized Heavyweight Hoodie (Template)', 'oversized-heavyweight-hoodie-template', '380 GSM heavyweight drop-shoulder fleece hoodie for brands and winter drops.', 'hoodies', 'oversized', 1149, 'Heavyweight Fleece', '100% Cotton Fleece', 380, 'Oversized Fit', 1, 'Draft', false, ARRAY['S','M','L','XL','XXL'], '[{"name":"Charcoal","hex":"#27272A"},{"name":"Black","hex":"#171717"}]'::jsonb),
-  ('Full Zip-Up Fleece Hoodie (Template)', 'full-zip-up-fleece-hoodie-template', '340 GSM brushed fleece zip-up hoodie with metal zipper for corporate and team kits.', 'hoodies', 'zip-up', 999, 'Brushed Cotton Fleece', '80% Cotton / 20% Polyester', 340, 'Regular Fit', 5, 'Draft', false, ARRAY['S','M','L','XL','XXL'], '[{"name":"Navy","hex":"#1E293B"},{"name":"Charcoal","hex":"#27272A"}]'::jsonb)
+  ('Oversized Heavyweight Hoodie (Template)', 'oversized-heavyweight-hoodie-template', '380 GSM heavyweight drop-shoulder fleece hoodie for brands and winter drops.', 'hoodies', 'oversized', 1149, 'Heavyweight Fleece', '100% Cotton Fleece', 380, 'Oversized Fit', 1, 'Draft', false, ARRAY['S','M','L','XL','XXL'], '[{"name":"Sand","hex":"#D6CFC2"},{"name":"Charcoal","hex":"#27272A"}]'::jsonb),
+  ('Full Zip-Up Fleece Hoodie (Template)', 'full-zip-up-fleece-hoodie-template', '340 GSM brushed fleece zip-up hoodie with metal zipper for corporate and team kits.', 'hoodies', 'zip-up', 999, 'Brushed Cotton Fleece', '80% Cotton / 20% Polyester', 340, 'Regular Fit', 5, 'Draft', false, ARRAY['S','M','L','XL','XXL'], '[{"name":"Navy","hex":"#1E293B"},{"name":"Charcoal","hex":"#27272A"}]'::jsonb),
+  ('Essential V-Neck Cotton Tee (Template)', 'essential-v-neck-cotton-tee-template', 'Soft combed cotton V-neck T-shirt with clean ribbed V-collar.', 't-shirts', 'v-neck', 419, 'Combed Cotton', '100% Cotton', 180, 'Regular Fit', 1, 'Draft', false, ARRAY['S','M','L','XL','XXL'], '[{"name":"Charcoal","hex":"#27272A"},{"name":"Black","hex":"#171717"}]'::jsonb),
+  ('Slim Fit V-Neck Tee (Template)', 'slim-fit-v-neck-tee-template', 'Tailored slim-fit V-neck T-shirt for modern everyday wear and custom branding.', 't-shirts', 'v-neck', 449, 'Combed Cotton', '100% Cotton', 190, 'Slim Fit', 5, 'Draft', false, ARRAY['S','M','L','XL','XXL'], '[{"name":"Charcoal","hex":"#27272A"},{"name":"Black","hex":"#171717"}]'::jsonb)
 ON CONFLICT (slug) DO NOTHING;
+
+-- 5. Search Optimization (pg_trgm) & Privacy-Conscious Search Analytics
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+CREATE INDEX IF NOT EXISTS idx_products_name_trgm
+  ON public.products USING gin (name gin_trgm_ops);
+
+CREATE INDEX IF NOT EXISTS idx_products_slug_trgm
+  ON public.products USING gin (slug gin_trgm_ops);
+
+CREATE TABLE IF NOT EXISTS public.search_analytics (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  query_term text NULL,
+  result_count integer NOT NULL DEFAULT 0,
+  clicked_slug text NULL,
+  clicked_category text NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_search_analytics_created
+  ON public.search_analytics (created_at DESC);

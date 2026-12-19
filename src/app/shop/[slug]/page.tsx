@@ -7,6 +7,7 @@ import { Search, ArrowUpDown, PackageOpen, AlertCircle, RefreshCw } from 'lucide
 import { Product } from '@/types';
 import ProductCard from '@/components/catalog/ProductCard';
 import { HOODIE_VARIETIES, TSHIRT_VARIETIES, resolveMainCategory } from '@/lib/catalogScope';
+import { rankProducts } from '@/lib/search';
 
 interface CategoryPageProps {
   params: Promise<{ slug: string }>;
@@ -100,29 +101,39 @@ function CategoryPageInner({ slug }: { slug: string }) {
     ? 'Lightweight, classic pullover, premium fleece, heavyweight, oversized, and zip-up hoodies.'
     : 'Regular round-neck, promotional, combed cotton, heavyweight, oversized, polo, full-sleeve, and sports T-shirts.';
 
-  const filteredProducts = products
-    .filter((p) => {
-      const matchesSearch =
-        !searchQuery.trim() ||
-        p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        p.style?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        p.fabric?.toLowerCase().includes(searchQuery.toLowerCase());
+  const filteredProducts = (() => {
+    let baseList = products;
+    const scoreMap = new Map<string, number>();
 
-      const haystack = `${p.name} ${p.slug} ${p.style || ''} ${p.fabric || ''} ${p.fit || ''}`.toLowerCase();
-      const matchesType =
-        selectedType === 'all' ||
-        haystack.includes(selectedType.replace(/-/g, ' ')) ||
-        haystack.includes(selectedType);
+    if (searchQuery.trim()) {
+      const ranked = rankProducts(products, searchQuery, 100);
+      ranked.forEach((r) => scoreMap.set(r.id, r.score));
+      baseList = products.filter((p) => scoreMap.has(p.id));
+    }
 
-      return matchesSearch && matchesType;
-    })
-    .sort((a, b) => {
-      const priceA = Number(a.base_price || a.price || 0);
-      const priceB = Number(b.base_price || b.price || 0);
-      if (sortBy === 'price-asc') return priceA - priceB;
-      if (sortBy === 'price-desc') return priceB - priceA;
-      return new Date(b.created_at || '').getTime() - new Date(a.created_at || '').getTime();
-    });
+    return baseList
+      .filter((p) => {
+        const haystack = `${p.name} ${p.slug} ${p.style || ''} ${p.fabric || ''} ${p.fit || ''}`.toLowerCase();
+        const matchesType =
+          selectedType === 'all' ||
+          haystack.includes(selectedType.replace(/-/g, ' ')) ||
+          haystack.includes(selectedType);
+
+        return matchesType;
+      })
+      .sort((a, b) => {
+        if (searchQuery.trim()) {
+          const sa = scoreMap.get(a.id) || 0;
+          const sb = scoreMap.get(b.id) || 0;
+          if (sa !== sb) return sb - sa;
+        }
+        const priceA = Number(a.base_price || a.price || 0);
+        const priceB = Number(b.base_price || b.price || 0);
+        if (sortBy === 'price-asc') return priceA - priceB;
+        if (sortBy === 'price-desc') return priceB - priceA;
+        return new Date(b.created_at || '').getTime() - new Date(a.created_at || '').getTime();
+      });
+  })();
 
   return (
     <div className="w-full bg-[#F7F5F0] text-[#171717] min-h-screen pb-24">

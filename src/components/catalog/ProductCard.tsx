@@ -17,7 +17,12 @@ interface ProductCardProps {
 const FALLBACK_BY_CAT = {
   hoodies: '/images/apparel/hoodie-pullover-charcoal.jpg',
   zipHoodie: '/images/apparel/hoodie-zipup-navy.jpg',
+  oversizedHoodie: '/images/apparel/hoodie-oversized-sand.jpg',
   oversizedTee: '/images/apparel/tee-oversized-black.jpg',
+  vneck: '/images/apparel/tee-vneck-charcoal.jpg',
+  polo: '/images/apparel/tee-polo-navy.jpg',
+  fullsleeve: '/images/apparel/tee-fullsleeve-olive.jpg',
+  sports: '/images/apparel/tee-sports-cobalt.jpg',
   default: '/images/apparel/tee-combed-ivory.jpg',
 };
 
@@ -29,13 +34,28 @@ const THIRD_PARTY_OR_BAD = [
   'photo-1556905055',
 ];
 
-function sanitizeImage(url: string | undefined, category?: string, slug?: string): string {
+function sanitizeImage(url: string | undefined, category?: string, slug?: string, name?: string): string {
   const isThirdPartyOrBad = !url || THIRD_PARTY_OR_BAD.some((id) => url.includes(id));
   if (isThirdPartyOrBad) {
-    if (category === 'hoodies' || slug?.includes('hoodie')) {
-      return slug?.includes('zip') ? FALLBACK_BY_CAT.zipHoodie : FALLBACK_BY_CAT.hoodies;
+    const hay = `${slug || ''} ${name || ''} ${category || ''}`.toLowerCase();
+    if (category === 'hoodies' || hay.includes('hoodie')) {
+      if (hay.includes('zip')) return FALLBACK_BY_CAT.zipHoodie;
+      if (hay.includes('oversized')) return FALLBACK_BY_CAT.oversizedHoodie;
+      return FALLBACK_BY_CAT.hoodies;
     }
-    if (slug?.includes('oversized') || slug?.includes('black')) {
+    if (hay.includes('v-neck') || hay.includes('vneck') || hay.includes('v neck')) {
+      return FALLBACK_BY_CAT.vneck;
+    }
+    if (hay.includes('polo') || hay.includes('pique')) {
+      return FALLBACK_BY_CAT.polo;
+    }
+    if (hay.includes('full-sleeve') || hay.includes('full sleeve')) {
+      return FALLBACK_BY_CAT.fullsleeve;
+    }
+    if (hay.includes('sport') || hay.includes('dry-fit') || hay.includes('dryfit') || hay.includes('jersey')) {
+      return FALLBACK_BY_CAT.sports;
+    }
+    if (hay.includes('oversized') || hay.includes('architect')) {
       return FALLBACK_BY_CAT.oversizedTee;
     }
     return FALLBACK_BY_CAT.default;
@@ -58,16 +78,25 @@ export default function ProductCard({ product, previewQuantity = 1 }: ProductCar
   const displayImage = sanitizeImage(
     currentColor?.image || primaryGalleryImg,
     studioType,
-    product.slug
+    product.slug,
+    product.name
   );
+
+  const secondaryGalleryImg =
+    product.images?.find((img) => img.storage_path !== primaryGalleryImg)?.storage_path ||
+    (studioType === 't-shirts' && !product.slug?.includes('polo') && !product.slug?.includes('v-neck')
+      ? '/images/apparel/tee-roundneck-back-ivory.jpg'
+      : undefined);
 
   const basePrice = Number(product.base_price || product.price || 0);
   const rawTiers = product.bulk_price_tiers || [];
   const activeTiers = rawTiers.filter((t) => t.is_active !== false);
-  const lowestBulkPrice =
+  const bestBulkTier =
     activeTiers.length > 0
-      ? Math.min(...activeTiers.map((t) => Number(t.unit_price)))
+      ? activeTiers.slice().sort((a, b) => Number(a.unit_price) - Number(b.unit_price))[0]
       : null;
+  const lowestBulkPrice = bestBulkTier ? Number(bestBulkTier.unit_price) : null;
+  const minBulkQty = bestBulkTier ? Number(bestBulkTier.min_quantity) : null;
 
   const qtyPricing = calculateQuantityTierPricing(basePrice, activeTiers, previewQuantity);
   const shownPrice = previewQuantity > 1 ? qtyPricing.unitPrice : basePrice;
@@ -81,15 +110,24 @@ export default function ProductCard({ product, previewQuantity = 1 }: ProductCar
     <div className="bg-[#FFFFFF] rounded-2xl border border-[#E5E7EB] p-3.5 sm:p-4 flex flex-col justify-between hover:border-[#D97745] transition-colors group">
       <div>
         {/* Product Image */}
-        <div className="relative w-full aspect-square rounded-xl bg-[#F7F5F0] overflow-hidden mb-3.5">
+        <div className="relative w-full aspect-[4/5] rounded-xl bg-[#F7F5F0] overflow-hidden mb-3.5">
           <Link href={`/products/${product.slug || product.id}`} className="block w-full h-full">
             <Image
               src={displayImage}
               alt={product.name}
               fill
-              className="object-cover transition-transform duration-500 group-hover:scale-105"
+              className="object-cover transition-transform duration-200 group-hover:scale-[1.03]"
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
             />
+            {secondaryGalleryImg && secondaryGalleryImg !== displayImage && (
+              <Image
+                src={secondaryGalleryImg}
+                alt={`${product.name} alternate view`}
+                fill
+                className="object-cover opacity-0 transition-opacity duration-200 group-hover:opacity-100"
+                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+              />
+            )}
           </Link>
 
           {product.gsm && (
@@ -123,8 +161,8 @@ export default function ProductCard({ product, previewQuantity = 1 }: ProductCar
                 aria-label={`Select colour ${c.name}`}
                 onClick={() => setSelectedColorIndex(idx)}
                 className={`w-4 h-4 sm:w-5 sm:h-5 rounded-full border transition-transform cursor-pointer ${selectedColorIndex === idx
-                    ? 'border-[#171717] scale-110 ring-1 ring-[#171717]/30'
-                    : 'border-[#E5E7EB] hover:scale-105'
+                  ? 'border-[#171717] scale-110 ring-1 ring-[#171717]/30'
+                  : 'border-[#E5E7EB] hover:scale-105'
                   }`}
                 style={{ backgroundColor: c.hex }}
               />
@@ -146,7 +184,7 @@ export default function ProductCard({ product, previewQuantity = 1 }: ProductCar
           </div>
           {lowestBulkPrice && lowestBulkPrice < basePrice ? (
             <span className="text-[10px] font-semibold text-[#D97745]">
-              Bulk from {formatINR(lowestBulkPrice)}
+              From {formatINR(lowestBulkPrice)} ({minBulkQty}+ pcs)
             </span>
           ) : (
             <span className="text-[10px] text-[#6B7280]">Bulk tiers available</span>

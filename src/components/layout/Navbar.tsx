@@ -2,34 +2,26 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import { ShoppingBag, User, Menu, X, Search, ChevronDown } from 'lucide-react';
+import { usePathname } from 'next/navigation';
+import { ShoppingBag, User, Menu, X, ChevronDown } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import AuthModal from '@/components/auth/AuthModal';
+import SearchAutocomplete from '@/components/layout/SearchAutocomplete';
 import { HOODIE_VARIETIES, TSHIRT_VARIETIES } from '@/lib/catalogScope';
 
 export default function Navbar() {
   const { totalCount, openCart } = useCart();
   const { user, profile, isAuthModalOpen, closeAuthModal } = useAuth();
   const pathname = usePathname();
-  const router = useRouter();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileSubmenu, setMobileSubmenu] = useState<'t-shirts' | 'hoodies' | null>(null);
   const [openDropdown, setOpenDropdown] = useState<'t-shirts' | 'hoodies' | null>(null);
-  const [searchTerm, setSearchTerm] = useState('');
 
   if (pathname?.startsWith('/admin')) {
     return null;
   }
-
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = searchTerm.trim();
-    setMobileMenuOpen(false);
-    router.push(q ? `/shop?q=${encodeURIComponent(q)}` : '/shop');
-  };
 
   const isLinkActive = (href: string) => {
     if (href === '/') return pathname === '/';
@@ -209,17 +201,7 @@ export default function Navbar() {
 
             {/* Right: Search, Account & Cart */}
             <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-              <form onSubmit={handleSearchSubmit} className="hidden md:flex items-center relative">
-                <Search className="w-3.5 h-3.5 text-[#6B7280] absolute left-3 pointer-events-none" />
-                <input
-                  type="search"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Search T-shirts, hoodies..."
-                  aria-label="Search products"
-                  className="w-44 xl:w-56 h-9 pl-8 pr-3 rounded-xl bg-[#F7F5F0] border border-[#E5E7EB] text-xs text-[#171717] placeholder:text-[#6B7280] focus:outline-none focus:border-[#D97745]"
-                />
-              </form>
+              <SearchAutocomplete className="hidden md:block w-48 xl:w-60" />
 
               <Link
                 href={user ? '/account' : '/login'}
@@ -262,17 +244,10 @@ export default function Navbar() {
           {/* Mobile Menu */}
           {mobileMenuOpen && (
             <div className="lg:hidden px-4 py-4 border-t border-[#E5E7EB] space-y-3 bg-[#FFFFFF] text-[#171717] max-h-[80vh] overflow-y-auto">
-              <form onSubmit={handleSearchSubmit} className="relative">
-                <Search className="w-4 h-4 text-[#6B7280] absolute left-3 top-2.5 pointer-events-none" />
-                <input
-                  type="search"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Search T-shirts, hoodies..."
-                  aria-label="Search products"
-                  className="w-full h-9 pl-9 pr-3 rounded-xl bg-[#F7F5F0] border border-[#E5E7EB] text-xs text-[#171717] placeholder:text-[#6B7280] focus:outline-none focus:border-[#D97745]"
-                />
-              </form>
+              <SearchAutocomplete
+                className="w-full"
+                onNavigate={() => setMobileMenuOpen(false)}
+              />
 
               <div className="space-y-1 text-sm font-medium">
                 <Link

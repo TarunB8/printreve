@@ -14,6 +14,7 @@ import {
   isSupportedApparelProduct,
   resolveMainCategory,
 } from '@/lib/catalogScope';
+import { getSuggestedAlternatives, rankCategories, rankProducts } from '@/lib/search';
 
 function ShopContent() {
   const searchParams = useSearchParams();
@@ -117,15 +118,23 @@ function ShopContent() {
     return [...TSHIRT_VARIETIES, ...HOODIE_VARIETIES];
   }, [selectedCategory]);
 
-  const filteredProducts = useMemo(() => {
-    return products
-      .filter((p) => {
-        const matchesSearch =
-          !searchQuery.trim() ||
-          p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          p.style?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          p.fabric?.toLowerCase().includes(searchQuery.toLowerCase());
+  const matchingCategoryChips = useMemo(() => {
+    if (!searchQuery.trim()) return [];
+    return rankCategories(searchQuery, 4);
+  }, [searchQuery]);
 
+  const filteredProducts = useMemo(() => {
+    let baseList = products;
+    const scoreMap = new Map<string, number>();
+
+    if (searchQuery.trim()) {
+      const ranked = rankProducts(products, searchQuery, 100);
+      ranked.forEach((r) => scoreMap.set(r.id, r.score));
+      baseList = products.filter((p) => scoreMap.has(p.id));
+    }
+
+    return baseList
+      .filter((p) => {
         const mainCat = resolveMainCategory(p);
         const matchesCategory = selectedCategory === 'all' || mainCat === selectedCategory;
 
@@ -167,7 +176,6 @@ function ShopContent() {
         else if (selectedPriceRange === '1500+') matchesPrice = price > 1500;
 
         return (
-          matchesSearch &&
           matchesCategory &&
           matchesType &&
           matchesFabric &&
@@ -179,6 +187,11 @@ function ShopContent() {
         );
       })
       .sort((a, b) => {
+        if (searchQuery.trim()) {
+          const sa = scoreMap.get(a.id) || 0;
+          const sb = scoreMap.get(b.id) || 0;
+          if (sa !== sb) return sb - sa;
+        }
         const priceA = Number(a.base_price || a.price || 0);
         const priceB = Number(b.base_price || b.price || 0);
         if (sortBy === 'price-asc') return priceA - priceB;
@@ -424,6 +437,21 @@ function ShopContent() {
 
         <QualityGuideStrip />
 
+        {matchingCategoryChips.length > 0 && (
+          <div className="mb-5 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-[#6B7280]">Matching Categories:</span>
+            {matchingCategoryChips.map((cat) => (
+              <Link
+                key={`${cat.mainCategory}-${cat.id}`}
+                href={cat.href}
+                className="px-3 py-1 rounded-full bg-[#FFFFFF] border border-[#E5E7EB] hover:border-[#D97745] text-xs font-semibold text-[#171717] transition-colors"
+              >
+                {cat.label}
+              </Link>
+            ))}
+          </div>
+        )}
+
         {/* Product Grid: 4 col desktop, 3 col medium, 2 col mobile */}
         {loading ? (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
@@ -449,19 +477,53 @@ function ShopContent() {
             </button>
           </div>
         ) : filteredProducts.length === 0 ? (
-          <div className="py-20 bg-[#FFFFFF] rounded-3xl border border-[#E5E7EB] flex flex-col items-center justify-center text-center p-6">
-            <PackageOpen className="w-12 h-12 text-[#6B7280]/40 mb-3" />
-            <h3 className="text-lg font-bold text-[#171717]">No matching products found</h3>
-            <p className="text-xs text-[#6B7280] mt-1 max-w-md">
-              Try clearing some filters or switching between T-Shirts and Hoodies.
-            </p>
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="mt-4 px-5 py-2.5 rounded-xl bg-[#171717] text-white text-xs font-semibold hover:bg-[#2c2c2c] cursor-pointer"
-            >
-              Clear All Filters
-            </button>
+          <div className="py-16 bg-[#FFFFFF] rounded-3xl border border-[#E5E7EB] flex flex-col items-center justify-center text-center p-6 space-y-4">
+            <PackageOpen className="w-12 h-12 text-[#6B7280]/40" />
+            <div>
+              <h3 className="text-lg font-bold text-[#171717]">
+                {searchQuery.trim()
+                  ? `No products matched "${searchQuery}"`
+                  : 'No matching products found'}
+              </h3>
+              <p className="text-xs text-[#6B7280] mt-1 max-w-md">
+                Try clearing some filters or exploring our popular T-shirt and hoodie categories below.
+              </p>
+            </div>
+            {searchQuery.trim() && (
+              <div className="flex flex-wrap justify-center gap-2">
+                {getSuggestedAlternatives(searchQuery).map((term) => (
+                  <button
+                    key={term}
+                    type="button"
+                    onClick={() => setSearchQuery(term)}
+                    className="px-3 py-1.5 rounded-xl bg-[#F7F5F0] border border-[#E5E7EB] hover:border-[#D97745] text-xs font-semibold text-[#171717] cursor-pointer"
+                  >
+                    {term}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="flex flex-wrap justify-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="px-5 py-2.5 rounded-xl bg-[#171717] text-white text-xs font-semibold hover:bg-[#2c2c2c] cursor-pointer"
+              >
+                Clear All Filters
+              </button>
+              <Link
+                href="/shop/t-shirts"
+                className="px-5 py-2.5 rounded-xl bg-[#F7F5F0] border border-[#E5E7EB] text-xs font-semibold text-[#171717] hover:border-[#D97745]"
+              >
+                Browse T-Shirts
+              </Link>
+              <Link
+                href="/shop/hoodies"
+                className="px-5 py-2.5 rounded-xl bg-[#F7F5F0] border border-[#E5E7EB] text-xs font-semibold text-[#171717] hover:border-[#D97745]"
+              >
+                Browse Hoodies
+              </Link>
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">

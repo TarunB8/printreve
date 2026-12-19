@@ -26,6 +26,7 @@ import ProductCard from '@/components/catalog/ProductCard';
 import RecentlyViewedSection, { recordRecentlyViewed } from '@/components/catalog/RecentlyViewedSection';
 import { isSupportedApparelProduct, resolveMainCategory } from '@/lib/catalogScope';
 import { calculateQuantityTierPricing, PLACEMENT_SURCHARGE } from '@/lib/pricing';
+import { resolveProductThumbnail } from '@/lib/search';
 import BulkPriceCalculator from '@/components/pricing/BulkPriceCalculator';
 
 interface ProductDetailPageProps {
@@ -65,6 +66,7 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
   const [activeView, setActiveView] = useState<'all' | 'Front' | 'Back'>('all');
   const [isZoomed, setIsZoomed] = useState(false);
   const [zoomOrigin, setZoomOrigin] = useState({ x: 50, y: 50 });
+  const touchStartX = React.useRef<number | null>(null);
 
   // Colour & Multi-Size Quantity Matrix
   const [selectedColor, setSelectedColor] = useState<string>('');
@@ -197,16 +199,14 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
       }
     });
     if (list.length === 0) {
+      const primaryUrl = resolveProductThumbnail(product);
+      list.push({ url: primaryUrl, view: 'Front', alt: `${product.name} Front` });
       if (mainCategory === 'hoodies') {
-        list.push(
-          { url: '/images/apparel/hoodie-pullover-charcoal.jpg', view: 'Front', alt: `${product.name} Front` },
-          { url: '/images/apparel/hoodie-zipup-navy.jpg', view: 'Back', alt: `${product.name} Alternate` }
-        );
-      } else {
-        list.push(
-          { url: '/images/apparel/tee-combed-ivory.jpg', view: 'Front', alt: `${product.name} Front` },
-          { url: '/images/apparel/tee-oversized-black.jpg', view: 'Back', alt: `${product.name} Back` }
-        );
+        if (primaryUrl !== '/images/apparel/hoodie-oversized-sand.jpg') {
+          list.push({ url: '/images/apparel/hoodie-oversized-sand.jpg', view: 'Back', alt: `${product.name} Alternate View` });
+        }
+      } else if (!product.slug?.includes('polo') && !product.slug?.includes('v-neck')) {
+        list.push({ url: '/images/apparel/tee-roundneck-back-ivory.jpg', view: 'Back', alt: `${product.name} Back View` });
       }
     }
     if (activeView !== 'all') {
@@ -479,6 +479,22 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
           {/* LEFT COLUMN: Gallery, Front/Back Views & Zoom */}
           <div className="lg:col-span-6 space-y-4 lg:sticky lg:top-28">
             <div
+              onTouchStart={(e) => {
+                touchStartX.current = e.touches[0]?.clientX ?? null;
+              }}
+              onTouchEnd={(e) => {
+                if (touchStartX.current === null || galleryImages.length <= 1) return;
+                const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+                const diff = touchStartX.current - endX;
+                if (Math.abs(diff) > 36) {
+                  setActiveImageIndex((idx) =>
+                    diff > 0
+                      ? (idx + 1) % galleryImages.length
+                      : (idx - 1 + galleryImages.length) % galleryImages.length
+                  );
+                }
+                touchStartX.current = null;
+              }}
               onMouseMove={(e) => {
                 if (!isZoomed) return;
                 const rect = e.currentTarget.getBoundingClientRect();
@@ -488,7 +504,7 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
                 });
               }}
               onClick={() => setIsZoomed((z) => !z)}
-              className="relative aspect-square w-full bg-[#FFFFFF] border border-[#E5E7EB] rounded-3xl overflow-hidden cursor-zoom-in"
+              className="relative aspect-[4/5] sm:aspect-square w-full bg-[#FFFFFF] border border-[#E5E7EB] rounded-3xl overflow-hidden cursor-zoom-in touch-pan-y"
             >
               {activeImage && (
                 <Image
