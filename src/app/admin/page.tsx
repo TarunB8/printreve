@@ -1305,7 +1305,7 @@ export default function AdminPage() {
             { id: 'quotes', label: 'Bulk Quotations', count: quotes.length },
             { id: 'payments', label: 'Payments & Ledger', count: allPaymentRecords.length },
             { id: 'wallets', label: 'Customer Wallets', count: customerProfiles.length },
-            { id: 'announcements', label: 'Announcements & Reviews', count: null },
+            { id: 'announcements', label: 'Announcements & Testimonials', count: null },
           ].map((tab) => (
             <button
               key={tab.id}

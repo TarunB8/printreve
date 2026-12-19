@@ -2,13 +2,15 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pause, Play, Tag } from 'lucide-react';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 
 export interface PublicAnnouncement {
   id: string;
   message: string;
   link_url: string | null;
+  cta_label?: string | null;
+  discount_percent?: number | null;
   announcement_type?: string;
 }
 
@@ -17,6 +19,7 @@ const DEFAULT_ANNOUNCEMENTS: PublicAnnouncement[] = [
     id: 'default-1',
     message: 'Custom T-Shirts & Hoodies for Teams, Events & Brands.',
     link_url: '/shop',
+    cta_label: 'Explore',
     announcement_type: 'General',
   },
 ];
@@ -30,10 +33,15 @@ export default function AnnouncementBar() {
   const [isHovered, setIsHovered] = useState<boolean>(false);
   const [isFocused, setIsFocused] = useState<boolean>(false);
   const [isTabHidden, setIsTabHidden] = useState<boolean>(false);
-  const [isTransitioning, setIsTransitioning] = useState<boolean>(false);
+  const [slidePhase, setSlidePhase] = useState<'idle' | 'exit' | 'enter'>('idle');
   const [manualAnnounce, setManualAnnounce] = useState<boolean>(false);
 
-  const transitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  const clearSlideTimers = () => {
+    timersRef.current.forEach((t) => clearTimeout(t));
+    timersRef.current = [];
+  };
 
   useEffect(() => {
     let active = true;
@@ -70,18 +78,23 @@ export default function AnnouncementBar() {
   const canRotate = announcements.length > 1;
   const rotationPaused = !canRotate || isPausedManual || isHovered || isFocused || isTabHidden;
 
-  const advanceTo = (nextIdx: number, isManual: boolean) => {
+  const transitionToIndex = (nextIdx: number, isManual: boolean) => {
     setManualAnnounce(isManual);
     if (reducedMotion) {
       setActiveIndex(nextIdx);
       return;
     }
-    setIsTransitioning(true);
-    if (transitionTimerRef.current) clearTimeout(transitionTimerRef.current);
-    transitionTimerRef.current = setTimeout(() => {
+    clearSlideTimers();
+    setSlidePhase('exit');
+    const t1 = setTimeout(() => {
       setActiveIndex(nextIdx);
-      setIsTransitioning(false);
-    }, 150);
+      setSlidePhase('enter');
+      const t2 = setTimeout(() => {
+        setSlidePhase('idle');
+      }, 30);
+      timersRef.current.push(t2);
+    }, 220);
+    timersRef.current.push(t1);
   };
 
   useEffect(() => {
@@ -89,14 +102,19 @@ export default function AnnouncementBar() {
     const interval = setInterval(() => {
       setActiveIndex((prev) => {
         const next = (prev + 1) % announcements.length;
-        setManualAnnounce(false);
         if (!reducedMotion) {
-          setIsTransitioning(true);
-          if (transitionTimerRef.current) clearTimeout(transitionTimerRef.current);
-          transitionTimerRef.current = setTimeout(() => {
-            setIsTransitioning(false);
-          }, 150);
+          clearSlideTimers();
+          setSlidePhase('exit');
+          const t1 = setTimeout(() => {
+            setSlidePhase('enter');
+            const t2 = setTimeout(() => {
+              setSlidePhase('idle');
+            }, 30);
+            timersRef.current.push(t2);
+          }, 220);
+          timersRef.current.push(t1);
         }
+        setManualAnnounce(false);
         return next;
       });
     }, rotationSeconds * 1000);
@@ -107,40 +125,58 @@ export default function AnnouncementBar() {
   }, [rotationPaused, announcements.length, rotationSeconds, reducedMotion]);
 
   useEffect(() => {
-    return () => {
-      if (transitionTimerRef.current) clearTimeout(transitionTimerRef.current);
-    };
+    return () => clearSlideTimers();
   }, []);
 
   const current = announcements[activeIndex % announcements.length] || DEFAULT_ANNOUNCEMENTS[0];
 
   const handlePrev = () => {
     const prev = (activeIndex - 1 + announcements.length) % announcements.length;
-    advanceTo(prev, true);
+    transitionToIndex(prev, true);
   };
 
   const handleNext = () => {
     const next = (activeIndex + 1) % announcements.length;
-    advanceTo(next, true);
+    transitionToIndex(next, true);
   };
 
   const isExternalLink = Boolean(current.link_url && /^https?:\/\//i.test(current.link_url));
+  const isPromo =
+    current.announcement_type === 'Promotion' ||
+    (typeof current.discount_percent === 'number' && current.discount_percent > 0);
 
-  const messageNode = (
+  const slideClass = reducedMotion
+    ? ''
+    : slidePhase === 'exit'
+    ? '-translate-x-8 opacity-0 transition-all duration-200 ease-in'
+    : slidePhase === 'enter'
+    ? 'translate-x-8 opacity-0'
+    : 'translate-x-0 opacity-100 transition-all duration-300 ease-out';
+
+  const contentNode = (
     <span
       aria-live={manualAnnounce ? 'polite' : 'off'}
-      className={`inline-block font-medium truncate max-w-full transition-all duration-150 ${
-        isTransitioning && !reducedMotion ? 'opacity-0 translate-y-1' : 'opacity-100 translate-y-0'
-      }`}
+      className={`inline-flex items-center justify-center gap-2 max-w-full ${slideClass}`}
     >
-      {current.message}
+      {isPromo && (
+        <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#D97745] text-white text-[10px] font-bold uppercase tracking-wider shrink-0">
+          <Tag className="w-2.5 h-2.5" />
+          <span>{current.discount_percent ? `${current.discount_percent}% OFF` : 'OFFER'}</span>
+        </span>
+      )}
+      <span className="font-medium truncate">{current.message}</span>
+      {current.link_url && (
+        <span className="text-[#E88758] font-bold uppercase tracking-wider text-[10px] sm:text-[11px] shrink-0">
+          {current.cta_label || 'Shop Now'} &rarr;
+        </span>
+      )}
     </span>
   );
 
   return (
     <div
       role="region"
-      aria-label="Store announcements"
+      aria-label="Promotional announcements"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       onFocus={() => setIsFocused(true)}
@@ -149,7 +185,7 @@ export default function AnnouncementBar() {
           setIsFocused(false);
         }
       }}
-      className="bg-[#171717] text-[#F7F5F0] text-[11px] sm:text-xs min-h-[36px] px-3 sm:px-4 border-b border-white/10 flex items-center"
+      className="bg-[#171717] text-[#F7F5F0] text-[11px] sm:text-xs min-h-[38px] px-3 sm:px-4 border-b border-white/10 flex items-center overflow-hidden"
     >
       <div className="max-w-[1260px] w-full mx-auto flex items-center justify-between gap-2 py-1.5">
         {canRotate ? (
@@ -165,29 +201,27 @@ export default function AnnouncementBar() {
           <span className="w-5 shrink-0" />
         )}
 
-        <div className="flex-1 min-w-0 text-center px-1">
+        <div className="flex-1 min-w-0 text-center overflow-hidden px-1">
           {current.link_url ? (
             isExternalLink ? (
               <a
                 href={current.link_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 hover:text-[#E88758] transition-colors max-w-full"
+                className="inline-flex items-center justify-center max-w-full hover:text-white transition-colors"
               >
-                {messageNode}
-                <span className="text-[#E88758] font-semibold shrink-0 hidden sm:inline">&rarr;</span>
+                {contentNode}
               </a>
             ) : (
               <Link
                 href={current.link_url}
-                className="inline-flex items-center justify-center gap-1.5 hover:text-[#E88758] transition-colors max-w-full"
+                className="inline-flex items-center justify-center max-w-full hover:text-white transition-colors"
               >
-                {messageNode}
-                <span className="text-[#E88758] font-semibold shrink-0 hidden sm:inline">&rarr;</span>
+                {contentNode}
               </Link>
             )
           ) : (
-            messageNode
+            contentNode
           )}
         </div>
 

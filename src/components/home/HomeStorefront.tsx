@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { Product } from '@/types';
 import ProductCard from '@/components/catalog/ProductCard';
-import GoogleReviewsSection from '@/components/home/GoogleReviewsSection';
+import TestimonialsSection from '@/components/home/TestimonialsSection';
 import { ProductSkeleton } from '@/components/ui/ProductSkeleton';
 import {
   HOODIE_VARIETIES,
@@ -705,8 +705,8 @@ export default function HomeStorefront() {
         </div>
       </section>
 
-      {/* Authentic Google Reviews (Colorflu) */}
-      <GoogleReviewsSection />
+      {/* Native Customer Testimonials */}
+      <TestimonialsSection />
 
       {/* SECTION J: Bulk Order CTA */}
       <section className="max-w-[1260px] mx-auto px-4 sm:px-6 pb-12">

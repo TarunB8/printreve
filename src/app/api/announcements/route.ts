@@ -6,6 +6,9 @@ export interface AnnouncementRecord {
   id: string;
   message: string;
   link_url: string | null;
+  cta_label?: string | null;
+  discount_percent?: number | null;
+  campaign_code?: string | null;
   announcement_type: string;
   display_order: number;
   priority: number;
@@ -21,6 +24,7 @@ const DEFAULT_FALLBACK: AnnouncementRecord[] = [
     id: 'fallback-default',
     message: 'Custom T-Shirts & Hoodies for Teams, Events & Brands.',
     link_url: '/shop',
+    cta_label: 'Explore',
     announcement_type: 'General',
     display_order: 1,
     priority: 1,
@@ -179,6 +183,12 @@ export async function POST(request: Request) {
     const payload = {
       message,
       link_url: linkUrl,
+      cta_label: body.cta_label ? String(body.cta_label).trim().slice(0, 40) : null,
+      discount_percent:
+        body.discount_percent !== undefined && body.discount_percent !== '' && body.discount_percent !== null
+          ? Math.min(90, Math.max(0, Number(body.discount_percent) || 0))
+          : null,
+      campaign_code: body.campaign_code ? String(body.campaign_code).trim().slice(0, 60) : null,
       announcement_type: type,
       display_order: Math.max(0, Math.round(Number(body.display_order) || 100)),
       priority: Math.round(Number(body.priority) || 0),
@@ -221,6 +231,18 @@ export async function PUT(request: Request) {
     }
     if (body.announcement_type !== undefined) {
       updates.announcement_type = ALLOWED_TYPES.has(body.announcement_type) ? body.announcement_type : 'General';
+    }
+    if (body.cta_label !== undefined) {
+      updates.cta_label = body.cta_label ? String(body.cta_label).trim().slice(0, 40) : null;
+    }
+    if (body.discount_percent !== undefined) {
+      updates.discount_percent =
+        body.discount_percent !== '' && body.discount_percent !== null
+          ? Math.min(90, Math.max(0, Number(body.discount_percent) || 0))
+          : null;
+    }
+    if (body.campaign_code !== undefined) {
+      updates.campaign_code = body.campaign_code ? String(body.campaign_code).trim().slice(0, 60) : null;
     }
     if (body.display_order !== undefined) updates.display_order = Math.max(0, Math.round(Number(body.display_order) || 100));
     if (body.priority !== undefined) updates.priority = Math.round(Number(body.priority) || 0);
