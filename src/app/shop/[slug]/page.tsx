@@ -30,6 +30,7 @@ function CategoryPageInner({ slug }: { slug: string }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedType, setSelectedType] = useState(initialType);
   const [sortBy, setSortBy] = useState<'newest' | 'price-asc' | 'price-desc'>('newest');
+  const [previewQty, setPreviewQty] = useState<number>(1);
 
   useEffect(() => {
     const t = searchParams.get('type');
@@ -183,7 +184,24 @@ function CategoryPageInner({ slug }: { slug: string }) {
             />
           </div>
 
-          <div className="flex items-center justify-between sm:justify-end gap-3">
+          <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] text-[#6B7280] font-medium">Prices for:</span>
+              {[1, 25, 50, 100].map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  onClick={() => setPreviewQty(q)}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
+                    previewQty === q
+                      ? 'bg-[#171717] text-white border-[#171717]'
+                      : 'bg-[#F7F5F0] text-[#6B7280] border-[#E5E7EB] hover:border-[#D97745]'
+                  }`}
+                >
+                  {q} pc{q > 1 ? 's' : ''}
+                </button>
+              ))}
+            </div>
             <span className="text-xs text-[#6B7280] font-medium">
               {filteredProducts.length} product(s)
             </span>
@@ -256,7 +274,7 @@ function CategoryPageInner({ slug }: { slug: string }) {
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
             {filteredProducts.map((p) => (
-              <ProductCard key={p.id} product={p} />
+              <ProductCard key={p.id} product={p} previewQuantity={previewQty} />
             ))}
           </div>
         )}

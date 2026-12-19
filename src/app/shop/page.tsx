@@ -38,6 +38,7 @@ function ShopContent() {
   const [selectedSize, setSelectedSize] = useState<string>('all');
   const [selectedPriceRange, setSelectedPriceRange] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'newest' | 'price-asc' | 'price-desc'>('newest');
+  const [previewQty, setPreviewQty] = useState<number>(1);
 
   useEffect(() => {
     const qParam = searchParams.get('q');
@@ -383,7 +384,21 @@ function ShopContent() {
               <option value="1500+">₹1,500+</option>
             </select>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {[1, 25, 50, 100].map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  onClick={() => setPreviewQty(q)}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors ${
+                    previewQty === q
+                      ? 'bg-[#171717] text-white border-[#171717]'
+                      : 'bg-[#F7F5F0] text-[#6B7280] border-[#E5E7EB] hover:border-[#D97745]'
+                  }`}
+                >
+                  {q}pc
+                </button>
+              ))}
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as any)}
@@ -451,7 +466,7 @@ function ShopContent() {
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
             {filteredProducts.map((p) => (
-              <ProductCard key={p.id} product={p} />
+              <ProductCard key={p.id} product={p} previewQuantity={previewQty} />
             ))}
           </div>
         )}

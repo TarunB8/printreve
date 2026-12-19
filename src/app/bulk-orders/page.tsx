@@ -20,12 +20,13 @@ import {
   ChevronRight,
   Calendar,
 } from 'lucide-react';
-import { ApparelCategory, BulkMatrixRow, CartItem } from '@/types';
+import { ApparelCategory, BulkMatrixRow, CartItem, Product } from '@/types';
 import { calculateApparelUnitPrice, PRINTING_CHARGES, PRICING_SLABS } from '@/lib/store';
 import { formatINR } from '@/lib/utils';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
+import BulkPriceCalculator from '@/components/pricing/BulkPriceCalculator';
 
 interface ProductOption {
   id: string;
@@ -43,14 +44,14 @@ export default function BulkOrdersPage() {
   // 1. Category & Product Selection
   const [category, setCategory] = useState<ApparelCategory>('round-neck-t-shirts');
   const [dbProducts, setDbProducts] = useState<ProductOption[]>([]);
+  const [liveProducts, setLiveProducts] = useState<Product[]>([]);
   const [selectedProduct, setSelectedProduct] = useState<ProductOption | null>(null);
 
-  // Available colors
-  const availableColors: Record<ApparelCategory, string[]> = {
+  // Available colors (T-Shirts & Hoodies only)
+  const availableColors: Record<string, string[]> = {
     'round-neck-t-shirts': ['Warm Ivory', 'Obsidian Charcoal', 'Burnt Coral', 'Muted Beige', 'Classic Navy', 'Forest Moss'],
     'polo-t-shirts': ['Charcoal Stealth', 'Classic Navy', 'Warm Ivory', 'Vintage Olive'],
     'hoodies': ['Obsidian Slate', 'Warm Cream', 'Burnt Ochre', 'Heather Grey', 'Deep Burgundy'],
-    'caps': ['Pitch Black', 'Vintage Khaki', 'Deep Navy', 'Forest Pine', 'Off White'],
   };
 
   const currentColors = availableColors[category] || availableColors['round-neck-t-shirts'];
@@ -90,23 +91,22 @@ export default function BulkOrdersPage() {
   // Cart Toast
   const [orderAdded, setOrderAdded] = useState(false);
 
-  // Fetch real catalogue products from Supabase
+  // Fetch real catalogue products with bulk_tiers
   useEffect(() => {
     async function loadCatalog() {
       try {
-        const { data } = await supabase
-          .from('products')
-          .select('id, name, slug, category_id, base_price, is_published')
-          .eq('is_published', true);
-
-        if (data && data.length > 0) {
+        const res = await fetch('/api/products');
+        const json = await res.json();
+        const data: Product[] = json.products || [];
+        if (data.length > 0) {
+          setLiveProducts(data);
           setDbProducts(data as any);
           const matching = data.find((p) => {
             if (category === 'hoodies') return p.slug.includes('hoodie');
             if (category === 'polo-t-shirts') return p.slug.includes('polo');
-            return p.slug.includes('t-shirt') || p.slug.includes('crewneck');
+            return p.slug.includes('t-shirt') || p.slug.includes('crewneck') || p.slug.includes('tee');
           });
-          setSelectedProduct(matching || data[0]);
+          setSelectedProduct((matching || data[0]) as any);
         }
       } catch (e) {
         console.warn('Catalogue load note:', e);
@@ -341,6 +341,22 @@ export default function BulkOrdersPage() {
             Order for colleges, corporate teams, hackathons, and conferences with transparent tier pricing, size-wise splits, and official quotation tracking.
           </p>
         </div>
+
+        {/* Real-Time Database-Driven Bulk Price Calculator */}
+        {liveProducts.length > 0 && (
+          <div className="mb-8">
+            <BulkPriceCalculator
+              products={liveProducts}
+              initialQuantity={25}
+              onQuoteAction={(summary) => {
+                setSpecialNotes(
+                  `Calculator Estimate: ${summary.productName} | Qty: ${summary.quantity} | Print: ${summary.printMethod.toUpperCase()} (${summary.placement}) | Est. Total: ₹${summary.total.toLocaleString('en-IN')}`
+                );
+                document.getElementById('bulk-quote-form')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+            />
+          </div>
+        )}
 
         {/* Global Notifications */}
         {orderAdded && (
@@ -726,7 +742,7 @@ export default function BulkOrdersPage() {
                 </div>
               )}
 
-              <form onSubmit={handleSubmitQuote} className="space-y-3 text-xs">
+              <form id="bulk-quote-form" onSubmit={handleSubmitQuote} className="space-y-3 text-xs">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Company / Organization *</label>
                   <input

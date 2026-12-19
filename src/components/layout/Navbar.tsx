@@ -72,7 +72,7 @@ export default function Navbar() {
             </Link>
 
             {/* Center: Navigation Links + Category Dropdowns */}
-            <nav className="hidden lg:flex items-center gap-6 text-[13.5px] font-medium">
+            <nav className="hidden lg:flex items-center gap-4 xl:gap-5 text-[13px] font-medium whitespace-nowrap">
               <Link
                 href="/"
                 className={`py-1 transition-colors ${
@@ -175,21 +175,35 @@ export default function Navbar() {
               </div>
 
               <Link
-                href="/studio"
-                className={`py-1 transition-colors ${
-                  isLinkActive('/studio') ? 'text-[#D97745] font-semibold' : 'text-[#6B7280] hover:text-[#171717]'
-                }`}
-              >
-                Customise
-              </Link>
-
-              <Link
                 href="/bulk-orders"
                 className={`py-1 transition-colors ${
                   isLinkActive('/bulk-orders') ? 'text-[#D97745] font-semibold' : 'text-[#6B7280] hover:text-[#171717]'
                 }`}
               >
                 Bulk Orders
+              </Link>
+
+              <Link
+                href="/studio"
+                className={`py-1 transition-colors ${
+                  isLinkActive('/studio') ? 'text-[#D97745] font-semibold' : 'text-[#6B7280] hover:text-[#171717]'
+                }`}
+              >
+                Customize
+              </Link>
+
+              <Link
+                href="/#how-it-works"
+                className="py-1 transition-colors text-[#6B7280] hover:text-[#171717]"
+              >
+                How It Works
+              </Link>
+
+              <Link
+                href="/#contact"
+                className="py-1 transition-colors text-[#6B7280] hover:text-[#171717]"
+              >
+                Contact Us
               </Link>
             </nav>
 
@@ -336,18 +350,32 @@ export default function Navbar() {
                 </div>
 
                 <Link
-                  href="/studio"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="block py-2 text-[#171717] hover:text-[#D97745]"
-                >
-                  Customise
-                </Link>
-                <Link
                   href="/bulk-orders"
                   onClick={() => setMobileMenuOpen(false)}
                   className="block py-2 text-[#171717] hover:text-[#D97745]"
                 >
                   Bulk Orders
+                </Link>
+                <Link
+                  href="/studio"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="block py-2 text-[#171717] hover:text-[#D97745]"
+                >
+                  Customize
+                </Link>
+                <Link
+                  href="/#how-it-works"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="block py-2 text-[#171717] hover:text-[#D97745]"
+                >
+                  How It Works
+                </Link>
+                <Link
+                  href="/#contact"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="block py-2 text-[#171717] hover:text-[#D97745]"
+                >
+                  Contact Us
                 </Link>
               </div>
 

@@ -7,9 +7,11 @@ import { Sparkles } from 'lucide-react';
 import { Product } from '@/types';
 import { formatINR } from '@/lib/utils';
 import { resolveMainCategory } from '@/lib/catalogScope';
+import { calculateQuantityTierPricing } from '@/lib/pricing';
 
 interface ProductCardProps {
   product: Product;
+  previewQuantity?: number;
 }
 
 const FALLBACK_BY_CAT = {
@@ -41,7 +43,7 @@ function sanitizeImage(url: string | undefined, category?: string, slug?: string
   return url;
 }
 
-export default function ProductCard({ product }: ProductCardProps) {
+export default function ProductCard({ product, previewQuantity = 1 }: ProductCardProps) {
   const [selectedColorIndex, setSelectedColorIndex] = useState(0);
 
   const primaryGalleryImg =
@@ -60,11 +62,15 @@ export default function ProductCard({ product }: ProductCardProps) {
   );
 
   const basePrice = Number(product.base_price || product.price || 0);
-  const activeTiers = (product.bulk_price_tiers || []).filter((t) => t.is_active !== false);
+  const rawTiers = product.bulk_price_tiers || [];
+  const activeTiers = rawTiers.filter((t) => t.is_active !== false);
   const lowestBulkPrice =
     activeTiers.length > 0
       ? Math.min(...activeTiers.map((t) => Number(t.unit_price)))
       : null;
+
+  const qtyPricing = calculateQuantityTierPricing(basePrice, activeTiers, previewQuantity);
+  const shownPrice = previewQuantity > 1 ? qtyPricing.unitPrice : basePrice;
 
   const specParts: string[] = [];
   if (product.gsm) specParts.push(`${product.gsm} GSM`);
@@ -132,9 +138,11 @@ export default function ProductCard({ product }: ProductCardProps) {
         <div className="flex items-baseline justify-between gap-2">
           <div>
             <span className="text-base sm:text-lg font-bold text-[#171717] font-mono">
-              {formatINR(basePrice)}
+              {formatINR(shownPrice)}
             </span>
-            <span className="text-[10px] text-[#6B7280] ml-1">/ pc</span>
+            <span className="text-[10px] text-[#6B7280] ml-1">
+              / pc{previewQuantity > 1 ? ` (${previewQuantity}+)` : ''}
+            </span>
           </div>
           {lowestBulkPrice && lowestBulkPrice < basePrice ? (
             <span className="text-[10px] font-semibold text-[#D97745]">
