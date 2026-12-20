@@ -243,7 +243,6 @@ export default function CustomerAccountPage() {
       if (addrData.success && addrData.addresses) {
         setAddresses(addrData.addresses);
       }
-
       // 4. Fetch Wallet API
       const walRes = await fetch('/api/customer/wallet', { headers: authHeaders });
       const walData = await walRes.json();
