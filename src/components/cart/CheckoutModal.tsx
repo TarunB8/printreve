@@ -16,7 +16,7 @@ interface CheckoutModalProps {
 }
 
 export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
-  const { items, subtotal, discount, totalAmount, clearCart } = useCart();
+  const { items, subtotal, discount, totalAmount, shippingFee, clearCart } = useCart();
   const { user, profile } = useAuth();
 
   const [paymentChoice, setPaymentChoice] = useState<'partial_cod' | 'complete_online'>('partial_cod');
@@ -108,7 +108,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   const totalUnits = items.reduce((acc, i) => acc + i.quantity, 0);
 
   // Complete Online: ₹100 instant online payment discount
-  const onlineDiscount = paymentChoice === 'complete_online' ? ONLINE_PAYMENT_DISCOUNT : 0;
+  const onlineDiscount = paymentChoice === 'complete_online' ? Math.min(ONLINE_PAYMENT_DISCOUNT, subtotal) : 0;
   const payableTotal = Math.max(0, totalAmount - onlineDiscount);
 
   // Partial COD: 30% advance, 70% on delivery
@@ -136,13 +136,13 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
       paymentDetails: {
         advanceAmount,
         codRemainingAmount: codRemaining,
-        fullAmountPaid: paymentChoice === 'complete_online' ? payableTotal : 0,
+        fullAmountPaid: 0,
         onlineDiscountApplied: onlineDiscount,
       },
       items,
       subtotal,
       discount: discount + onlineDiscount,
-      shippingFee: 0,
+      shippingFee,
       totalAmount: payableTotal,
       whatsappConfirmationStatus: 'pending_contact',
     };
@@ -187,20 +187,8 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
 
       const orderRef = data.orderNumber || data.order?.order_number;
 
-      // 2. Process Razorpay test / live order simulation
-      try {
-        await fetch('/api/payments/create-order', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            amount: paymentChoice === 'complete_online' ? payableTotal : advanceAmount,
-            receipt: orderRef,
-            notes: { customer_email: formData.email, order_ref: orderRef },
-          }),
-        });
-      } catch (e) {}
-
       setConfirmedOrder({
+        proofLink: `/preview/${data.orderId}#token=${data.proofToken}`,
         reference: orderRef,
         itemsCount: totalUnits,
         total: payableTotal,
@@ -237,7 +225,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
               </div>
               <div>
                 <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
-                  Supabase Database Confirmed
+                  Order registered
                 </span>
                 <h3 className="font-heading text-2xl font-bold text-[#171717]">
                   Order Placed Successfully
@@ -278,11 +266,12 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                 </>
               ) : (
                 <div className="flex justify-between items-center text-emerald-800 font-semibold">
-                  <span>100% Online Payment:</span>
-                  <span>Paid in Full (₹100 Discount Applied)</span>
+                  <span>Online payment:</span>
+                  <span>Payment pending</span>
                 </div>
               )}
             </div>
+            <a href={confirmedOrder.proofLink} className="text-sm font-semibold text-[#D97745] underline">Open your private proof link</a>
 
             {/* Mandatory WhatsApp Pre-Print Notice */}
             <div className="p-4 rounded-[16px] bg-amber-50/80 border border-amber-200 text-xs text-amber-900 space-y-2">
@@ -378,7 +367,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                     <CreditCard className="w-4 h-4 text-[#D97745]" />
                   </div>
                   <p className="text-[11px] text-[rgba(23,23,23,0.6)] leading-snug">
-                    Instant online pre-payment ({formatINR(payableTotal)}) with flat ₹100 prepaid order discount.
+                    Register for online payment. Payment remains pending until it is completed.
                   </p>
                 </div>
               </div>
@@ -593,9 +582,10 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                 </div>
               )}
               <div className="flex justify-between items-center text-emerald-700">
-                <span>Pan-India Express Shipping:</span>
-                <span className="font-bold">FREE</span>
+                <span>Shipping:</span>
+                <span className="font-bold">{shippingFee ? formatINR(shippingFee) : 'Free'}</span>
               </div>
+              <p className="text-[11px] text-slate-600">Tax is not calculated separately here.</p>
               <div className="flex justify-between items-center font-bold text-sm text-[#171717] pt-2 border-t border-[rgba(23,23,23,0.06)]">
                 <span>Final Order Total:</span>
                 <span className="font-mono">{formatINR(payableTotal)}</span>
@@ -610,9 +600,9 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
               {isSubmitting ? (
                 <span>Recording Order in Database...</span>
               ) : paymentChoice === 'partial_cod' ? (
-                <span>Pay 30% Advance ({formatINR(advanceAmount)}) &amp; Place Order</span>
+                <span>Place order · {formatINR(advanceAmount)} advance due</span>
               ) : (
-                <span>Pay Full Amount ({formatINR(payableTotal)}) &amp; Place Order</span>
+                <span>Place order · {formatINR(payableTotal)} due</span>
               )}
               <ArrowRight className="w-4 h-4" />
             </button>

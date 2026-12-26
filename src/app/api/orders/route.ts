@@ -1,10 +1,13 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { calculateApparelUnitPrice, PRINTING_CHARGES } from '@/lib/store';
+import { priceCatalogItems } from '@/lib/catalog-order';
+import { ONLINE_PAYMENT_DISCOUNT } from '@/lib/store';
+import { calculateShipping } from '@/lib/pricing';
 import { CartItem } from '@/types';
 import { canTransitionStatus } from '@/lib/order-lifecycle';
 import { getAuthenticatedUser } from '@/lib/auth-server';
-import { calculateQuantityTierPricing, PLACEMENT_SURCHARGE } from '@/lib/pricing';
+import { randomBytes, createHash } from 'crypto';
+
 
 // Simple in-memory submission cache for duplicate prevention within 15 seconds
 const recentSubmissions = new Map<string, number>();
@@ -16,6 +19,9 @@ export async function GET(request: Request) {
     const orderNumber = searchParams.get('orderNumber');
     const status = searchParams.get('status');
 
+    const { user, profile } = await getAuthenticatedUser(request);
+    const admin = profile?.role === 'admin' || profile?.role === 'super_admin';
+    if (!user) return NextResponse.json({success:false, error:'Sign in to view orders.'}, {status:401});
     if (!email && !orderNumber) {
       // Listing all platform orders requires verified administrator privilege
       const { user, profile } = await getAuthenticatedUser(request);
@@ -32,6 +38,9 @@ export async function GET(request: Request) {
         );
       }
     }
+    if (!admin && email && email.trim().toLowerCase() !== user.email?.toLowerCase()) {
+      return NextResponse.json({success:false, error:'Access denied.'}, {status:403});
+    }
 
     let query = supabase.from('orders').select('*').order('created_at', { ascending: false });
 
@@ -41,6 +50,7 @@ export async function GET(request: Request) {
     if (orderNumber) {
       query = query.ilike('order_number', orderNumber.trim().replace(/^#/, ''));
     }
+    if (!admin) query = query.eq('customer_email', user.email.toLowerCase());
     if (status && status !== 'all') {
       query = query.eq('order_status', status);
     }
@@ -53,9 +63,10 @@ export async function GET(request: Request) {
     // Filter out internal admin notes for public/customer queries
     const sanitizedOrders = (orders || []).map((ord) => {
       const shipping = { ...(ord.shipping_address || {}) };
-      if (!email && shipping._admin_notes) {
-        // If not authenticated as admin, omit admin notes
-        // For admin panel, admin will fetch order detail or admin route
+      if (!admin && shipping._order_meta) {
+        const meta = {...shipping._order_meta};
+        delete meta.admin_notes; delete meta.proof_token_hash;
+        shipping._order_meta = meta;
       }
       return {
         ...ord,
@@ -95,6 +106,9 @@ export async function POST(request: Request) {
     }
 
     const cleanEmail = customerEmail.trim().toLowerCase();
+    const { user } = await getAuthenticatedUser(request);
+    if (user && user.email?.toLowerCase() !== cleanEmail) return NextResponse.json({success:false, error:'Order email must match your account.'}, {status:403});
+    const proofToken = randomBytes(32).toString('hex');
 
     // 2. Duplicate order submission prevention
     const dedupeKey = idempotencyKey || `${cleanEmail}-${items.length}-${Math.round(body.totalAmount || 0)}`;
@@ -119,109 +133,29 @@ export async function POST(request: Request) {
     }
 
     // 3. Catalog lookup & server-side trusted price verification
-    const { data: dbProducts } = await supabase.from('products').select('*');
-    const { data: dbVariants } = await supabase.from('product_variants').select('*');
-    const { data: dbTiers } = await supabase.from('bulk_price_tiers').select('*').eq('is_active', true);
-
-    const totalUnits = items.reduce((sum: number, it: any) => sum + (Math.max(1, Number(it.quantity) || 1)), 0);
-    const orderType = totalUnits >= 20 || body.orderType === 'BULK' ? 'BULK' : 'REGULAR';
-
-    let recalculatedSubtotal = 0;
-    const validatedItems: CartItem[] = [];
-    const initialArtworkRevisions: any[] = [];
-
-    for (let idx = 0; idx < items.length; idx++) {
-      const item = items[idx];
-      const qty = Math.max(1, Number(item.quantity) || 1);
-      const cat = item.category || 'round-neck-t-shirts';
-
-      // Check product existence & bulk_price_tiers if productId provided
-      const foundProd = item.productId && dbProducts ? dbProducts.find((p) => p.id === item.productId) : null;
-      const productTiers = foundProd && dbTiers ? dbTiers.filter((t) => t.product_id === foundProd.id) : [];
-
-      let variantAdj = 0;
-      if (item.variantId && dbVariants) {
-        const foundVar = dbVariants.find((v) => v.id === item.variantId);
-        if (foundVar) {
-          variantAdj = Number(foundVar.price_adjustment) || 0;
-        }
-      }
-
-      let effectiveBase = 550;
-      let slab: any = null;
-      if (foundProd) {
-        const tierPricing = calculateQuantityTierPricing(
-          Number(foundProd.base_price) || 550,
-          productTiers,
-          qty,
-          variantAdj
-        );
-        effectiveBase = tierPricing.unitPrice;
-        slab = tierPricing.activeTier;
-      } else {
-        const fallback = calculateApparelUnitPrice(cat, totalUnits);
-        effectiveBase = fallback.pricePerPiece + variantAdj;
-        slab = fallback.slab;
-      }
-
-      // Custom print surcharges
-      let customSurcharge = 0;
-      if (item.customDetails) {
-        if (item.customDetails.placementMode) {
-          customSurcharge = PLACEMENT_SURCHARGE[item.customDetails.placementMode] || 0;
-        } else {
-          if (item.customDetails.frontDesign) {
-            const tech = item.customDetails.frontDesign.printTechnique || 'dtf';
-            customSurcharge += (PRINTING_CHARGES.front as any)[tech] || 60;
-          }
-          if (item.customDetails.backDesign) {
-            const tech = item.customDetails.backDesign.printTechnique || 'dtf';
-            customSurcharge += (PRINTING_CHARGES.back as any)[tech] || 60;
-          }
-        }
-      }
-
-      const verifiedUnitPrice = Math.max(1, effectiveBase + customSurcharge);
-      const lineTotal = verifiedUnitPrice * qty;
-      recalculatedSubtotal += lineTotal;
-
-      // Check for artwork attachments
-      const artworkUrl =
-        item.artwork_url ||
-        item.customDetails?.frontDesign?.artworkUrl ||
-        item.customDetails?.backDesign?.artworkUrl ||
-        null;
-
-      if (artworkUrl) {
-        initialArtworkRevisions.push({
-          item_id: item.id || `item-${idx + 1}`,
-          item_name: item.name,
-          version: 1,
-          artwork_url: artworkUrl,
-          preview_url: item.customDetails?.previewSnapshot || artworkUrl,
-          print_zone: item.customDetails?.frontDesign ? 'front_chest' : 'full_front',
-          uploaded_at: new Date().toISOString(),
-          uploaded_by: cleanEmail,
-          customer_comments: item.printingInstructions || customerNotes || 'Initial design upload',
-          status: 'AWAITING_REVIEW',
-        });
-      }
-
-      validatedItems.push({
-        ...item,
-        id: item.id || `item-${Date.now()}-${idx}`,
-        price: verifiedUnitPrice,
-        quantity: qty,
-        selectedSize: item.selectedSize || 'L',
-        selectedColor: item.selectedColor || 'Obsidian Black',
-        tierDiscount: (slab as any)?.discountPercent || 0,
-      });
+    let priced;
+    try {
+      priced = await priceCatalogItems(items);
+    } catch (e) {
+      return NextResponse.json({ success: false, error: e instanceof Error ? e.message : 'Could not validate cart.' }, { status: 400 });
     }
-
+    const validatedItems = priced.validatedItems;
+    const recalculatedSubtotal = priced.subtotal;
+    const totalUnits = priced.totalCount;
+    const orderType = totalUnits >= 20 || body.orderType === 'BULK' ? 'BULK' : 'REGULAR';
+    const initialArtworkRevisions = validatedItems.flatMap((item, idx) => {
+      const artworkUrl = item.artwork_url || item.customDetails?.frontDesign?.artworkUrl || item.customDetails?.backDesign?.artworkUrl;
+      if (!artworkUrl) return [];
+      return [{ item_id: item.id || `item-${idx + 1}`, item_name: item.name, version: 1,
+        artwork_url: artworkUrl, preview_url: item.customDetails?.previewUrl || artworkUrl,
+        print_zone: item.customDetails?.frontDesign?.zone || item.customDetails?.backDesign?.zone || 'front_chest',
+        uploaded_at: new Date().toISOString(), uploaded_by: cleanEmail,
+        customer_comments: item.printingInstructions || customerNotes || 'Initial design upload', status: 'AWAITING_REVIEW' }];
+    });
     // Discounts & Fees
     const isOnlinePayment = paymentMethod === 'complete_online';
-    const volumeDiscount = 0; // Already factored into per-piece rate
-    const shippingFee = recalculatedSubtotal >= 999 ? 0 : 99;
+    const volumeDiscount = isOnlinePayment ? Math.min(ONLINE_PAYMENT_DISCOUNT, recalculatedSubtotal) : 0;
+    const shippingFee = calculateShipping(recalculatedSubtotal);
     const verifiedTotalAmount = Math.max(0, recalculatedSubtotal - volumeDiscount + shippingFee);
 
     // Advance payment calculation (for Phase 7 preparation)
@@ -234,7 +168,7 @@ export async function POST(request: Request) {
     const initialOrderStatus =
       workflowType === 'payment_first' ? 'AWAITING_PAYMENT' : 'PENDING_REVIEW';
 
-    const artworkApprovalStatus = initialArtworkRevisions.length > 0 ? 'AWAITING_REVIEW' : 'APPROVED';
+    const artworkApprovalStatus = validatedItems.some(i => i.customDetails || i.artwork_url) ? 'AWAITING_REVIEW' : 'APPROVED';
 
     // Unique order number: PR-YYYYMM-XXXX
     const yearMonth = new Date().toISOString().slice(2, 7).replace('-', '');
@@ -265,6 +199,7 @@ export async function POST(request: Request) {
       ...(shippingAddress || {}),
       customerNotes,
       _order_meta: {
+        proof_token_hash: createHash('sha256').update(proofToken).digest('hex'),
         order_type: orderType,
         workflow_type: workflowType,
         advance_percentage: advancePercentage,
@@ -342,10 +277,10 @@ export async function POST(request: Request) {
       ]);
 
       // Record in-app notification
-      if (customerId) {
+      if (user) {
         await supabase.from('customer_notifications').insert([
           {
-            user_id: customerId,
+            user_id: user.id,
             order_id: newOrder.id,
             type: 'order',
             title: 'Order Confirmed',
@@ -362,6 +297,7 @@ export async function POST(request: Request) {
       success: true,
       orderNumber: newOrder.order_number,
       orderId: newOrder.id,
+      proofToken,
       order: newOrder,
     });
   } catch (err: any) {

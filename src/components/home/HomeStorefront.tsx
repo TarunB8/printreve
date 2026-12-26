@@ -1,13 +1,12 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
   ArrowRight,
   Calculator,
   CheckCircle2,
-  ChevronDown,
   Layers,
   MessageCircle,
   PackageCheck,
@@ -17,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Product } from '@/types';
 import ProductCard from '@/components/catalog/ProductCard';
+import HelpFaq from '@/components/catalog/HelpFaq';
 import TestimonialsSection from '@/components/home/TestimonialsSection';
 import { ProductSkeleton } from '@/components/ui/ProductSkeleton';
 import {
@@ -124,30 +124,28 @@ const TRUST_PILLARS = [
   },
 ];
 
-const FAQS = [
-  {
-    q: 'Can I split sizes (e.g., S, M, L, XL) and still get bulk pricing?',
-    a: 'Yes. On every T-shirt and hoodie product page, you can enter quantities per size. Your total piece count automatically unlocks the matching quantity-based price slab.',
-  },
-  {
-    q: 'What artwork files can I upload for custom printing?',
-    a: 'High-resolution PNG (transparent background at 300 DPI), SVG, PDF, or AI files work best. You can also add custom text or choose to share artwork after placing your order.',
-  },
-  {
-    q: 'Do you print both T-shirts and hoodies for single pieces as well as bulk orders?',
-    a: 'Yes. You can order from 1 sample piece up to 100+ unit corporate, college fest, or brand runs.',
-  },
-  {
-    q: 'How do printing charges work alongside garment bulk prices?',
-    a: 'Garment base prices drop as your order quantity increases. Optional branding (left chest, front, back, or front & back) is added transparently per piece based on your selected placement and print method.',
-  },
-];
-
 export default function HomeStorefront() {
+  const homeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!homeRef.current || !('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add('home-entered');
+        observer.unobserve(entry.target);
+      }
+    }, {rootMargin:'0px 0px 5% 0px'});
+    const headings = homeRef.current.querySelectorAll<HTMLElement>('section:not(:first-child) h2');
+    headings.forEach(el => {
+      if (el.getBoundingClientRect().top < window.innerHeight) return;
+      el.classList.add('home-enter');
+      observer.observe(el);
+    });
+    return () => { observer.disconnect(); headings.forEach(el => el.classList.remove('home-enter','home-entered')); };
+  }, []);
   const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
-  const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [contactForm, setContactForm] = useState({ name: '', email: '', message: '' });
   const [contactSent, setContactSent] = useState(false);
 
@@ -213,7 +211,7 @@ export default function HomeStorefront() {
   };
 
   return (
-    <div className="w-full bg-[#F7F5F0] text-[#171717]">
+    <div ref={homeRef} className="w-full bg-[#F7F5F0] text-[#171717]">
       {/* SECTION C: Commercial Static Hero */}
       <section className="w-full bg-[#FFFFFF] border-b border-[#E5E7EB]">
         <div className="max-w-[1260px] mx-auto px-4 sm:px-6 py-8 sm:py-12 lg:py-14 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
@@ -229,6 +227,7 @@ export default function HomeStorefront() {
             </p>
 
             <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 pt-1">
+              <Link href="/studio?preview=logo" className="h-11 px-5 rounded-xl bg-[#D97745] hover:bg-[#C26233] text-white text-sm font-semibold inline-flex items-center gap-2"><Palette className="w-4 h-4" /> Preview your logo</Link>
               <Link
                 href="/shop"
                 className="h-11 px-5 rounded-xl bg-[#171717] hover:bg-[#2c2c2c] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
@@ -248,6 +247,11 @@ export default function HomeStorefront() {
               >
                 <span>Get a Bulk Quote</span>
               </Link>
+            </div>
+            <div className="flex flex-wrap gap-4 text-xs font-semibold text-[#D97745]">
+              <Link href="/studio?preview=logo">Design myself →</Link>
+              <Link href="/bulk-orders">Send artwork later / need help →</Link>
+              <Link href="/shop?collection=team">Browse team and corporate options →</Link>
             </div>
 
             <div className="grid grid-cols-3 gap-3 pt-3 border-t border-[#E5E7EB] text-xs">
@@ -761,35 +765,8 @@ export default function HomeStorefront() {
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             {/* FAQ */}
-            <div id="faq" className="lg:col-span-6 space-y-3 scroll-mt-24">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#D97745]">
-                Frequently Asked Questions
-              </p>
-              <h2 className="font-heading text-2xl font-bold text-[#171717]">
-                Printing, Sizing &amp; Orders
-              </h2>
-              <div className="space-y-2.5 pt-2">
-                {FAQS.map((item, i) => {
-                  const isOpen = openFaq === i;
-                  return (
-                    <div key={item.q} className="bg-[#F7F5F0] border border-[#E5E7EB] rounded-2xl overflow-hidden">
-                      <button
-                        type="button"
-                        onClick={() => setOpenFaq(isOpen ? null : i)}
-                        className="w-full px-4 py-3.5 text-left flex items-center justify-between gap-3 text-xs sm:text-sm font-semibold text-[#171717] cursor-pointer"
-                      >
-                        <span>{item.q}</span>
-                        <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-                      </button>
-                      {isOpen && (
-                        <div className="px-4 pb-3.5 text-xs text-[#6B7280] leading-relaxed">
-                          {item.a}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+            <div id="faq" className="lg:col-span-6 scroll-mt-24">
+              <HelpFaq />
             </div>
 
             {/* Contact Us */}

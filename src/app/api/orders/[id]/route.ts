@@ -14,7 +14,6 @@ export async function GET(
     const { id: rawId } = await params;
     const id = decodeURIComponent(rawId || '').replace(/^#/, '').trim();
     const { searchParams } = new URL(request.url);
-    const viewerEmail = searchParams.get('email');
 
     // Cryptographic server-side user verification
     const { user, profile } = await getAuthenticatedUser(request);
@@ -38,9 +37,8 @@ export async function GET(
     if (!isVerifiedAdmin) {
       const orderCustomerEmail = order.customer_email?.toLowerCase().trim();
       const userEmail = user?.email?.toLowerCase().trim();
-      const queryEmail = viewerEmail?.toLowerCase().trim();
 
-      const isOwner = (userEmail && userEmail === orderCustomerEmail) || (queryEmail && queryEmail === orderCustomerEmail);
+      const isOwner = userEmail && userEmail === orderCustomerEmail;
       if (!isOwner) {
         return NextResponse.json({ success: false, error: 'Unauthorized to view this order' }, { status: 403 });
       }
@@ -48,7 +46,9 @@ export async function GET(
 
     // Extract metadata
     const shipping = order.shipping_address || {};
-    const meta = shipping._order_meta || {};
+    const meta = {...(shipping._order_meta || {})};
+    if (!isVerifiedAdmin) { delete meta.admin_notes; delete meta.proof_token_hash; }
+    shipping._order_meta = meta;
 
     // For customers, strip out internal admin notes (ONLY verified admin can view admin notes)
     let filteredAdminNotes = meta.admin_notes || [];
@@ -122,6 +122,11 @@ export async function PATCH(
 
     const shipping = { ...(existingOrder.shipping_address || {}) };
     const meta = { ...(shipping._order_meta || {}) };
+    if (status && ['READY_FOR_PRODUCTION','IN_PRODUCTION','approved_for_printing','processing'].includes(status) &&
+        (existingOrder.items || []).some((item: any) => item.customDetails || item.artwork_url) &&
+        meta.customer_proof?.status !== 'APPROVED') {
+      return NextResponse.json({success:false, error:'Customer approval of the latest proof is required before production.'}, {status:409});
+    }
     const timeline = [...(meta.timeline || [])];
     const adminNotes = [...(meta.admin_notes || [])];
 

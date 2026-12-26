@@ -55,7 +55,7 @@ export default function Navbar() {
             </Link>
 
             {/* Center: Navigation Links + Category Dropdowns */}
-            <nav className="hidden lg:flex items-center gap-4 xl:gap-5 text-[13px] font-medium whitespace-nowrap">
+            <nav className="hidden xl:flex items-center gap-3 text-[13px] font-medium whitespace-nowrap">
               <Link
                 href="/"
                 className={`py-1 transition-colors ${
@@ -192,7 +192,7 @@ export default function Navbar() {
 
             {/* Right: Search, Account & Cart */}
             <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-              <SearchAutocomplete className="hidden md:block w-48 xl:w-60" />
+              <SearchAutocomplete className="hidden md:block w-48 xl:w-36 2xl:w-44" />
 
               <Link
                 href={user ? '/account' : '/login'}
@@ -203,7 +203,7 @@ export default function Navbar() {
                 }`}
               >
                 <User className="w-3.5 h-3.5" />
-                <span>{user ? profile?.full_name?.split(' ')[0] || 'Account' : 'Login'}</span>
+                <span className="max-w-20 truncate">{user ? profile?.full_name?.split(' ')[0] || 'Account' : 'Login'}</span>
               </Link>
 
               <button
@@ -224,7 +224,8 @@ export default function Navbar() {
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="lg:hidden w-9 h-9 rounded-xl border border-[#E5E7EB] text-[#171717] hover:bg-[#F7F5F0] flex items-center justify-center transition-colors cursor-pointer"
+                className="xl:hidden w-9 h-9 rounded-xl border border-[#E5E7EB] text-[#171717] hover:bg-[#F7F5F0] flex items-center justify-center transition-colors cursor-pointer"
+                aria-expanded={mobileMenuOpen}
                 aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
               >
                 {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
@@ -234,7 +235,7 @@ export default function Navbar() {
 
           {/* Mobile Menu */}
           {mobileMenuOpen && (
-            <div className="lg:hidden px-4 py-4 border-t border-[#E5E7EB] space-y-3 bg-[#FFFFFF] text-[#171717] max-h-[80vh] overflow-y-auto">
+            <div className="xl:hidden px-4 py-4 border-t border-[#E5E7EB] space-y-3 bg-[#FFFFFF] text-[#171717] max-h-[70dvh] overflow-y-auto">
               <SearchAutocomplete
                 className="w-full"
                 onNavigate={() => setMobileMenuOpen(false)}

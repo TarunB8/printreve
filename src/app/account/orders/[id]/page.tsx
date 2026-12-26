@@ -543,6 +543,7 @@ export default function CustomerOrderDetailPage() {
           </div>
 
           {/* Banner: When Revisions are Required */}
+          <Link href={`/preview/${order.id}`} className="inline-flex rounded-xl border border-[#D97745] px-4 py-2 text-sm font-semibold text-[#D97745]">View customer proof</Link>
           {artworkStatus === 'REVISION_REQUIRED' && (
             <div className="p-5 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 space-y-3">
               <div className="flex items-start gap-2.5">

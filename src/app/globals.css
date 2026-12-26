@@ -2,8 +2,90 @@
 @tailwind components;
 @tailwind utilities;
 
+html { scroll-behavior: smooth; }
+@media (max-width: 1023px) {
+  html:has(.product-detail-grid) #about {
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+.home-enter {
+  opacity: .7;
+  transform: translateY(12px);
+  transition: opacity 600ms ease-out, transform 600ms cubic-bezier(.2,.7,.2,1);
+}
+.home-enter.home-entered { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .home-enter { opacity: 1; transform: none; transition: none; }
+}
+
+@font-face {
+  font-family: "PrintReve Sans";
+  src: url("/fonts/geist-latin-ext.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "PrintReve Sans";
+  src: url("/fonts/geist-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "PrintReve Mono";
+  src: url("/fonts/geist-mono-latin-ext.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "PrintReve Mono";
+  src: url("/fonts/geist-mono-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+/* Keep neutral storefront surfaces and text readable on the permanent dark theme. */
+:root[data-theme="dark"] .storefront-theme :is(.bg-white, [class~="bg-[#FFFFFF]"], [class~="bg-[#FFFFFF]/95"], [class~="bg-[#F7F5F0]"], [class~="bg-[#FAF9F5]"], [class~="bg-[#FAFAFA]"], [class~="bg-[#F5F1E8]"], .bg-slate-50, .bg-slate-100) {
+  background-color: #15181e !important;
+}
+:root[data-theme="dark"] .storefront-theme :is(.bg-slate-200, [class~="bg-[#E5E7EB]"]) {
+  background-color: #292e38 !important;
+}
+:root[data-theme="dark"] .storefront-theme :is([class~="text-[#171717]"], [class~="text-[#111827]"], [class~="text-[#0A0A0A]"], .text-slate-900, .text-slate-800, .text-gray-900, .text-gray-800) {
+  color: #edf0f5 !important;
+}
+:root[data-theme="dark"] .storefront-theme :is([class~="text-[#6B7280]"], [class*="text-[rgba(23,23,23,"], [class*="text-[rgba(17,24,39,"], .text-slate-700, .text-slate-600, .text-slate-500, .text-gray-700, .text-gray-600, .text-gray-500) {
+  color: #aeb8c7 !important;
+}
+:root[data-theme="dark"] .storefront-theme :is([class~="border-[#E5E7EB]"], .border-slate-100, .border-slate-200, .border-slate-300, .border-gray-200) {
+  border-color: #303641 !important;
+}
+:root[data-theme="dark"] .storefront-theme :is([class~="bg-[#171717]"], .bg-slate-900) {
+  border-color: #424955;
+}
+:root[data-theme="dark"] #about {
+  background: #111419 !important;
+  border-color: #303641 !important;
+}
+:root[data-theme="dark"] #about a:focus-visible,
+:root[data-theme="dark"] .storefront-theme :focus-visible {
+  outline: 2px solid #e88758;
+  outline-offset: 3px;
+}
+
 @layer base {
   :root {
+    --font-poppins: "PrintReve Sans", "Segoe UI", sans-serif;
+    --font-manrope: "PrintReve Sans", "Segoe UI", sans-serif;
+    --font-michroma: "PrintReve Sans", "Segoe UI", sans-serif;
+    --font-ibm-mono: "PrintReve Mono", monospace;
+    --font-playfair: Georgia, serif;
     color-scheme: light;
     --page-bg: #F7F5F0;
     --surface-bg: #FFFFFF;
@@ -138,7 +220,7 @@
 :root[data-theme="dark"] select[class*="bg-[#FAF9F5]"],
 :root[data-theme="dark"] textarea.bg-white,
 :root[data-theme="dark"] textarea[class*="bg-[#FAF9F5]"] {
-  color: #171717;
+  color: var(--ink-primary);
 }
 
 :root[data-theme="dark"] .studio-preview {

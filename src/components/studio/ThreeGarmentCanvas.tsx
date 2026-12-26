@@ -15,6 +15,7 @@ import { GarmentType, GarmentModelInstance } from './garments/types';
 import { loadGarmentModel } from './garments/ModelLoader';
 import { applyProjectedDecals, DecalPlacementInput, PrintSide } from './garments/printAreas';
 import { ArtworkItem, TextItem, PrintZone } from './utils/textureGenerator';
+import { composePrintSide } from '@/lib/studio-preview';
 
 export interface ThreeGarmentCanvasRef {
   captureSnapshot: () => string;
@@ -129,7 +130,7 @@ const ThreeGarmentCanvas = forwardRef<ThreeGarmentCanvasRef, ThreeGarmentCanvasP
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.08;
       renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
       rendererRef.current = renderer;
 
       mountRef.current.innerHTML = '';
@@ -306,58 +307,25 @@ const ThreeGarmentCanvas = forwardRef<ThreeGarmentCanvasRef, ThreeGarmentCanvasP
       model.updateTexture(null);
       model.updateColor(colorHex);
 
-      const zoneToSide = (zone: PrintZone): PrintSide => {
-        if (garmentType === 'caps') return 'front';
-        return zone.includes('back') ? 'back' : 'front';
-      };
-
-      const placements: DecalPlacementInput[] = [];
-      for (const art of artworks) {
-        if (art.visible === false) continue;
-        placements.push({
-          garmentType,
-          side: zoneToSide(art.zone),
-          sizePct: Math.min(100, Math.max(12, Math.round((art.scale || 0.6) * 58))),
-          posX: art.posX || 0,
-          posY: art.posY || 0,
-          artworkUrl: art.url,
-        });
-      }
-      for (const txt of textItems) {
-        if (txt.visible === false || !txt.text.trim()) continue;
-        placements.push({
-          garmentType,
-          side: zoneToSide(txt.zone),
-          sizePct: Math.min(100, Math.max(14, Math.round((txt.scale || 0.6) * 58))),
-          posX: txt.posX || 0,
-          posY: txt.posY || 0,
-          text: txt.text,
-          textColor: txt.color,
-          fontFamily: txt.fontFamily,
-          isBold: txt.isBold,
-          isItalic: txt.isItalic,
-        });
-      }
-
       let cancelled = false;
-      applyProjectedDecals(
-        model.group,
-        placements.length > 0
-          ? placements
-          : [{ garmentType, side: zoneToSide(activeZone), sizePct: 60, posX: 0, posY: 0 }],
-        renderer,
-        null
-      ).then((disposeDecals) => {
+      const sides: PrintSide[] = garmentType === 'caps' ? ['front'] : ['front', 'back'];
+      const timer = window.setTimeout(() => { Promise.all(sides.map(async side => {
+        const { canvas } = await composePrintSide(side, artworks, textItems);
+        return { garmentType, side, sizePct: 100, posX: 0, posY: 0, compositeCanvas: canvas } as DecalPlacementInput;
+      })).then(async placements => {
+        if (cancelled) return;
+        const disposeDecals = await applyProjectedDecals(model.group, placements, renderer, null);
         if (cancelled) {
           disposeDecals();
           return;
         }
         cleanupDecalsRef.current?.();
         cleanupDecalsRef.current = disposeDecals;
-      });
+      }).catch(err => console.warn('Could not render studio artwork', err)); }, 100);
 
       return () => {
         cancelled = true;
+        window.clearTimeout(timer);
       };
     }, [garmentType, colorHex, artworks, textItems, activeZone, isLoadingModel]);
 

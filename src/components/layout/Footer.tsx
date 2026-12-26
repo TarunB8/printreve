@@ -85,8 +85,8 @@ export default function Footer() {
           <Link href="/printing-services" className="hover:text-[#171717] transition-colors">
             Shipping &amp; Care
           </Link>
-          <Link href="/bulk-orders" className="hover:text-[#171717] transition-colors">
-            Return &amp; Proof Policy
+          <Link href="/#faq" className="hover:text-[#171717] transition-colors">
+            Ordering &amp; Proof Help
           </Link>
           <Link href="/login" className="hover:text-[#171717] transition-colors">
             Customer Login

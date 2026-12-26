@@ -154,6 +154,7 @@ export interface CustomDesignPlacement {
   scale?: number;
   posX?: number;
   posY?: number;
+  rotation?: number;
   printTechnique?: 'dtf' | 'screen' | 'embroidery';
 }
 
@@ -180,6 +181,7 @@ export interface CartItem {
   artwork_url?: string;
   printingInstructions?: string;
   tierDiscount?: number;
+  pricingSnapshot?: { basePrice: number; tiers: BulkPriceTier[]; placement: string; adjustment?: number; method?: string };
   // Custom 3D or direct design specifics
   customDetails?: {
     garmentType: ApparelCategory;
@@ -193,9 +195,12 @@ export interface CartItem {
     backDesign?: CustomDesignPlacement;
     surcharge: number;
     previewUrl?: string;
+    /** Complete studio state, retained for editing and proof review. */
+    layers?: { artworks: import('../components/studio/utils/textureGenerator').ArtworkItem[]; textItems: import('../components/studio/utils/textureGenerator').TextItem[] };
   };
   // Bulk matrix specifics
   bulkMatrixDetails?: {
+    source?: 'bulk_desk' | 'product' | 'studio';
     rows: BulkMatrixRow[];
     sizeBreakdown?: Record<string, number>;
     totalUnits: number;

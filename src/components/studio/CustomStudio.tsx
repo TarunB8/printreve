@@ -39,7 +39,12 @@ import { formatINR } from '@/lib/utils';
 import { supabase, getAuthHeaders } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
-import { CartItem } from '@/types';
+import { CartItem, BulkPriceTier } from '@/types';
+import { calculateCatalogLine, placementFromZones } from '@/lib/pricing';
+import { ARTWORK_ACCEPT, validateArtworkFile } from '@/lib/artwork';
+import { orderedLayers, zoneSide, StudioSide } from '@/lib/studio-preview';
+import QuickPreview from './QuickPreview';
+import ArtworkEditor from './ArtworkEditor';
 import { GarmentType } from './garments/types';
 import ThreeGarmentCanvas, { ThreeGarmentCanvasRef } from './ThreeGarmentCanvas';
 import { ArtworkItem, TextItem, PrintZone } from './utils/textureGenerator';
@@ -58,7 +63,8 @@ interface ProductItem {
   badge?: string;
   colors?: { name: string; hex: string }[];
   sizes?: string[];
-  bulk_price_tiers?: { min_quantity: number; max_quantity: number | null; unit_price: number; is_active?: boolean }[];
+  bulk_price_tiers?: BulkPriceTier[];
+  min_order_quantity?: number;
 }
 
 interface VariantItem {
@@ -68,6 +74,8 @@ interface VariantItem {
   color_hex: string;
   size: string;
   price_adjustment?: number;
+  is_active?: boolean;
+  stock_quantity?: number | null;
 }
 
 const DEFAULT_COLORS: Record<GarmentType, { name: string; hex: string }[]> = {
@@ -139,7 +147,8 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, openAuthModal } = useAuth();
-  const { addItem } = useCart();
+  const { addItem, replaceItem, items } = useCart();
+  const restoredCartRef = useRef<string | null>(null);
   const [addedToCartToast, setAddedToCartToast] = useState(false);
   const canvasRef = useRef<ThreeGarmentCanvasRef>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -147,12 +156,14 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
   // 1. Garment & Product State
   const [garmentType, setGarmentType] = useState<GarmentType>('t-shirts');
   const [products, setProducts] = useState<ProductItem[]>([]);
+  const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [selectedProduct, setSelectedProduct] = useState<ProductItem | null>(null);
   const [variants, setVariants] = useState<VariantItem[]>([]);
   const [availableColors, setAvailableColors] = useState<{ name: string; hex: string }[]>(DEFAULT_COLORS['t-shirts']);
   const [selectedColor, setSelectedColor] = useState<{ name: string; hex: string }>(DEFAULT_COLORS['t-shirts'][0]);
   const [selectedSize, setSelectedSize] = useState<string>('L');
-  const [quantity, setQuantity] = useState<number>(10);
+  const [quickQuantity, setQuickQuantity] = useState<number>(10);
 
   // 2. Customization Print Placement & Active Mode
   const [activeZone, setActiveZone] = useState<PrintZone>('front_chest');
@@ -179,6 +190,15 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
   ]);
   const [selectedElementId, setSelectedElementId] = useState<string | null>('txt_preview_1');
   const [uploadingArtwork, setUploadingArtwork] = useState(false);
+  const [previewMode, setPreviewMode] = useState<'3d' | '2d'>('3d');
+  const [artworkLater, setArtworkLater] = useState(false);
+  const [previewSide, setPreviewSide] = useState<StudioSide>('front');
+  const [editingArt, setEditingArt] = useState<string | null>(null);
+  const [pendingUpload, setPendingUpload] = useState<{file:File;url:string} | null>(null);
+  useEffect(() => () => {if(pendingUpload) URL.revokeObjectURL(pendingUpload.url);}, [pendingUpload]);
+  const [sizeSplit, setSizeSplit] = useState<Record<string, number> | null>(null);
+  const quantity = sizeSplit ? Object.values(sizeSplit).reduce((sum, n) => sum + n, 0) : quickQuantity;
+  const setQuantity = (n: number) => { setQuickQuantity(n); setSizeSplit(null); };
 
   // Undo / Redo History for artworks + textItems
   const [undoStack, setUndoStack] = useState<{ artworks: ArtworkItem[]; textItems: TextItem[] }[]>([]);
@@ -244,10 +264,12 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
   // -------------------------------------------------------------
   useEffect(() => {
     async function fetchProducts() {
+      setCatalogStatus('loading');
       try {
         const res = await fetch('/api/products?status=Published&includeDetails=true');
         const data = await res.json();
         const dbProducts: ProductItem[] = data.success && Array.isArray(data.products) ? data.products : [];
+        setCatalogStatus(dbProducts.length ? 'ready' : 'unavailable');
 
         if (dbProducts.length > 0) {
           setProducts(dbProducts);
@@ -272,13 +294,14 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
           }
         }
       } catch (err) {
+        setCatalogStatus('unavailable');
         console.warn('Products load note:', err);
       }
     }
 
     fetchProducts();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [catalogAttempt]);
 
   // Update selectedProduct when user switches garmentType tab
   useEffect(() => {
@@ -321,7 +344,8 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
           const uniqueColors = Array.from(colorMap.values());
           if (uniqueColors.length > 0) {
             setAvailableColors(uniqueColors);
-            setSelectedColor(uniqueColors[0]);
+            const requested = searchParams.get('color');
+            setSelectedColor(prev => uniqueColors.find(c => c.name.toLowerCase() === requested?.toLowerCase()) || uniqueColors.find(c => c.name === prev.name) || uniqueColors[0]);
           } else {
             setAvailableColors(DEFAULT_COLORS[garmentType]);
             setSelectedColor(DEFAULT_COLORS[garmentType][0]);
@@ -358,6 +382,17 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
   // Handle URL params ?type=... and ?designId=...
   useEffect(() => {
     const urlType = searchParams.get('type') || searchParams.get('category');
+    const sizes = searchParams.get('sizes');
+    if (searchParams.get('preview') === 'logo') {
+      setTextItems([]); setSelectedElementId(null); setPreviewMode('2d');
+    }
+    if (sizes) {
+      try {
+        const parsed = JSON.parse(sizes);
+        const clean = Object.fromEntries(Object.entries(parsed).filter(([s,n]) => ['S','M','L','XL','XXL','2XL'].includes(s) && Number.isSafeInteger(n) && Number(n) >= 0)) as Record<string, number>;
+        if (Object.values(clean).some(n => n > 0)) setSizeSplit(clean);
+      } catch { /* Ignore invalid handoff data. */ }
+    }
     if (urlType === 'hoodies' || urlType === 'caps' || urlType === 't-shirts') {
       setGarmentType(urlType as GarmentType);
     }
@@ -447,6 +482,9 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
           if (d.garment_category) setGarmentType(d.garment_category as GarmentType);
           if (d.color_name && d.color_hex) setSelectedColor({ name: d.color_name, hex: d.color_hex });
           if (d.size) setSelectedSize(d.size);
+          if (d.customization_config?.sizeSplit) setSizeSplit(d.customization_config.sizeSplit);
+          else if (d.customization_config?.quantity) setQuickQuantity(d.customization_config.quantity);
+          setArtworkLater(!!d.customization_config?.artworkLater);
 
           // Restore artwork list
           if (d.customization_config?.artworks && Array.isArray(d.customization_config.artworks)) {
@@ -492,6 +530,25 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
   const activeArtwork = artworks.find((a) => a.id === selectedElementId);
   const activeText = textItems.find((t) => t.id === selectedElementId);
 
+  useEffect(() => {
+    const id = searchParams.get('cartItem');
+    const item = items.find(i => i.id === id);
+    if (!id || !item?.customDetails?.layers || (item.productId && !products.length) || restoredCartRef.current === id) return;
+    restoredCartRef.current = id;
+    const layers = item.customDetails.layers;
+    setArtworkLater(!!item.customDetails.artworkAfterOrder);
+    setArtworks(layers.artworks); setTextItems(layers.textItems);
+    setSelectedElementId(layers.artworks[0]?.id || layers.textItems[0]?.id || null);
+    setSelectedColor({name:item.selectedColor, hex:item.customDetails.colorHex});
+    setSelectedSize(item.selectedSize);
+    setQuickQuantity(item.quantity);
+    setSizeSplit(item.bulkMatrixDetails?.sizeBreakdown || null);
+    const product = products.find(p => p.id === item.productId);
+    if (product) setSelectedProduct(product);
+    if (item.customDetails.garmentType === 'hoodies' || item.customDetails.garmentType === 'caps') setGarmentType(item.customDetails.garmentType);
+    // The cart can load after the catalog.
+  }, [searchParams, items, products]);
+
   // Auto-align active zone when selecting element
   const handleSelectElement = (id: string) => {
     setSelectedElementId(id);
@@ -520,11 +577,25 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const invalid = validateArtworkFile(file);
+    if (invalid) { setSaveError(invalid); e.target.value = ''; return; }
 
+    if (file.type.startsWith('image/')) {setPendingUpload({file,url:URL.createObjectURL(file)}); e.target.value=''; return;}
+    await uploadArtwork(file);
+  };
+
+  const uploadArtwork = async (file:File, originalFile?:File) => {
     setUploadingArtwork(true);
     setSaveError(null);
-
     try {
+      let originalUrl: string | undefined;
+      if(originalFile) {
+        const originalData=new FormData(); originalData.append('file',originalFile);
+        const response=await fetch('/api/upload-artwork',{method:'POST',body:originalData});
+        const saved=await response.json();
+        if(!response.ok || !saved.success) throw new Error(saved.error || 'Could not retain the original image.');
+        originalUrl=saved.url;
+      }
       const formData = new FormData();
       formData.append('file', file);
       formData.append('bucket', 'customer-designs');
@@ -539,18 +610,26 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
         const newArt: ArtworkItem = {
           id: `art_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
           url: data.url,
+          originalUrl: originalUrl || data.url,
+          layerOrder: Math.max(0, ...[...artworks, ...textItems].map(l => l.layerOrder ?? 0)) + 1,
           name: file.name,
           zone: activeZone,
-          scale: 1,
+          scale: 0.6,
           posX: 0,
           posY: 0,
           rotation: 0,
           visible: true,
         };
+        if (file.type.startsWith('image/')) {
+          const bitmap = await createImageBitmap(file).catch(() => null);
+          if (bitmap) { newArt.pixelWidth = bitmap.width; newArt.pixelHeight = bitmap.height; bitmap.close(); }
+        }
 
         pushHistorySnapshot(true);
         setArtworks((prev) => [...prev, newArt]);
         setSelectedElementId(newArt.id);
+        setPreviewMode('2d'); setPreviewSide(zoneSide(activeZone));
+        return true;
       } else {
         setSaveError(data.error || 'Failed to upload artwork.');
       }
@@ -560,10 +639,11 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
       setUploadingArtwork(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
+    return false;
   };
 
   const updateActiveArtwork = (updates: Partial<ArtworkItem>) => {
-    if (!selectedElementId) return;
+    if (!selectedElementId || activeArtwork?.locked) return;
     pushHistorySnapshot();
     setArtworks((prev) =>
       prev.map((a) => (a.id === selectedElementId ? { ...a, ...updates } : a))
@@ -571,10 +651,13 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
   };
 
   const duplicateArtwork = (art: ArtworkItem) => {
+    pushHistorySnapshot(true);
     const cloned: ArtworkItem = {
       ...art,
       id: `art_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       name: `${art.name || 'Artwork'} (Copy)`,
+      locked: false,
+      layerOrder: Math.max(0, ...[...artworks, ...textItems].map(l => l.layerOrder ?? 0)) + 1,
       posX: Math.min(0.8, art.posX + 0.1),
       posY: Math.min(0.8, art.posY + 0.1),
     };
@@ -583,6 +666,8 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
   };
 
   const deleteArtwork = (id: string) => {
+    if (artworks.find(a => a.id === id)?.locked) return;
+    pushHistorySnapshot(true);
     setArtworks((prev) => prev.filter((a) => a.id !== id));
     if (selectedElementId === id) setSelectedElementId(null);
   };
@@ -591,6 +676,7 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
   // Text Handlers
   // -------------------------------------------------------------
   const handleAddNewText = () => {
+    pushHistorySnapshot(true);
     const newText: TextItem = {
       id: `txt_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       text: 'PRINTREVE',
@@ -605,6 +691,7 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
       isBold: true,
       isItalic: false,
       visible: true,
+      layerOrder: Math.max(0, ...[...artworks, ...textItems].map(l => l.layerOrder ?? 0)) + 1,
     };
 
     setTextItems((prev) => [...prev, newText]);
@@ -612,17 +699,21 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
   };
 
   const updateActiveText = (updates: Partial<TextItem>) => {
-    if (!selectedElementId) return;
+    if (!selectedElementId || activeText?.locked) return;
+    pushHistorySnapshot();
     setTextItems((prev) =>
       prev.map((t) => (t.id === selectedElementId ? { ...t, ...updates } : t))
     );
   };
 
   const duplicateText = (txt: TextItem) => {
+    pushHistorySnapshot(true);
     const cloned: TextItem = {
       ...txt,
       id: `txt_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       text: `${txt.text}`,
+      locked: false,
+      layerOrder: Math.max(0, ...[...artworks, ...textItems].map(l => l.layerOrder ?? 0)) + 1,
       posX: Math.min(0.8, txt.posX + 0.08),
       posY: Math.min(0.8, txt.posY + 0.08),
     };
@@ -631,6 +722,8 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
   };
 
   const deleteText = (id: string) => {
+    if (textItems.find(t => t.id === id)?.locked) return;
+    pushHistorySnapshot(true);
     setTextItems((prev) => prev.filter((t) => t.id !== id));
     if (selectedElementId === id) setSelectedElementId(null);
   };
@@ -639,37 +732,31 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
   // Layer Reordering
   // -------------------------------------------------------------
   const moveLayer = (id: string, direction: 'up' | 'down') => {
-    // Check artworks
-    const artIndex = artworks.findIndex((a) => a.id === id);
-    if (artIndex !== -1) {
-      if (direction === 'up' && artIndex < artworks.length - 1) {
-        const next = [...artworks];
-        [next[artIndex], next[artIndex + 1]] = [next[artIndex + 1], next[artIndex]];
-        setArtworks(next);
-      } else if (direction === 'down' && artIndex > 0) {
-        const next = [...artworks];
-        [next[artIndex], next[artIndex - 1]] = [next[artIndex - 1], next[artIndex]];
-        setArtworks(next);
-      }
-      return;
-    }
-
-    // Check text
-    const txtIndex = textItems.findIndex((t) => t.id === id);
-    if (txtIndex !== -1) {
-      if (direction === 'up' && txtIndex < textItems.length - 1) {
-        const next = [...textItems];
-        [next[txtIndex], next[txtIndex + 1]] = [next[txtIndex + 1], next[txtIndex]];
-        setTextItems(next);
-      } else if (direction === 'down' && txtIndex > 0) {
-        const next = [...textItems];
-        [next[txtIndex], next[txtIndex - 1]] = [next[txtIndex - 1], next[txtIndex]];
-        setTextItems(next);
-      }
-    }
+    const layers = orderedLayers(artworks, textItems);
+    const index = layers.findIndex(l => l.item.id === id);
+    const target = index + (direction === 'up' ? 1 : -1);
+    if (index < 0 || target < 0 || target >= layers.length || layers[index].item.locked) return;
+    pushHistorySnapshot(true);
+    [layers[index], layers[target]] = [layers[target], layers[index]];
+    const order = new Map(layers.map((l, i) => [l.item.id, i]));
+    setArtworks(prev => prev.map(a => ({ ...a, layerOrder: order.get(a.id) })));
+    setTextItems(prev => prev.map(t => ({ ...t, layerOrder: order.get(t.id) })));
   };
 
+  const toggleLock = (id: string) => {
+    pushHistorySnapshot(true);
+    setArtworks(prev => prev.map(a => a.id === id ? { ...a, locked: !a.locked } : a));
+    setTextItems(prev => prev.map(t => t.id === id ? { ...t, locked: !t.locked } : t));
+  };
+
+  const layerActions = (id: string, locked?: boolean) => <>
+    <button type="button" title="Move layer up" aria-label="Move layer up" onClick={e => {e.stopPropagation(); moveLayer(id, 'up');}}><MoveUp className="w-3.5 h-3.5" /></button>
+    <button type="button" title="Move layer down" aria-label="Move layer down" onClick={e => {e.stopPropagation(); moveLayer(id, 'down');}}><MoveDown className="w-3.5 h-3.5" /></button>
+    <button type="button" title={locked ? 'Unlock layer' : 'Lock layer'} aria-label={locked ? 'Unlock layer' : 'Lock layer'} aria-pressed={!!locked} onClick={e => {e.stopPropagation(); toggleLock(id);}} className="text-[10px] font-bold">{locked ? 'Unlock' : 'Lock'}</button>
+  </>;
+
   const toggleLayerVisibility = (id: string) => {
+    pushHistorySnapshot(true);
     setArtworks((prev) =>
       prev.map((a) => (a.id === id ? { ...a, visible: a.visible === false ? true : false } : a))
     );
@@ -681,37 +768,48 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
   // -------------------------------------------------------------
   // Real-Time Pricing Calculations (using Product's Bulk Tiers if available)
   // -------------------------------------------------------------
-  const basePrice = Number(selectedProduct?.base_price || selectedProduct?.price) || (garmentType === 'hoodies' ? 1399 : garmentType === 'caps' ? 399 : 550);
+  const basePrice = Number(selectedProduct?.base_price ?? selectedProduct?.price) || 0;
   const printZoneCount = new Set([
     ...artworks.filter((a) => a.visible !== false).map((a) => a.zone),
     ...textItems.filter((t) => t.visible !== false && t.text.trim().length > 0).map((t) => t.zone),
   ]).size;
-  const surchargePerZone = 60;
-  const unitSurcharge = printZoneCount * surchargePerZone;
-
-  const productTiers = (selectedProduct?.bulk_price_tiers || []).filter((t) => t.is_active !== false);
-  const matchedTier = productTiers.find(
-    (t) => quantity >= t.min_quantity && (t.max_quantity === null || quantity <= t.max_quantity)
-  );
-
-  const discountedBasePrice = matchedTier
-    ? Number(matchedTier.unit_price)
-    : Math.round(
-      basePrice *
-      (1 - (quantity >= 50 ? 0.2 : quantity >= 25 ? 0.15 : quantity >= 10 ? 0.1 : 0))
-    );
+  const placementMode = artworkLater ? 'front' : placementFromZones([
+    ...artworks.filter(a => a.visible !== false).map(a => a.zone),
+    ...textItems.filter(t => t.visible !== false && t.text.trim()).map(t => t.zone),
+  ]);
+  const breakdown = sizeSplit || {[selectedSize]:quantity};
+  const findVariant = (size: string) => variants.find(v => v.color_name === selectedColor.name && v.size === size);
+  const adjustment = quantity ? Object.entries(breakdown).reduce((sum, [s,n]) => sum + n * (Number(findVariant(s)?.price_adjustment) || 0), 0) / quantity : 0;
+  const linePricing = calculateCatalogLine(basePrice, selectedProduct?.bulk_price_tiers, quantity, placementMode, adjustment);
+  const unitSurcharge = linePricing.printFee;
+  const discountedBasePrice = linePricing.unitPrice - unitSurcharge;
   const bulkDiscountPercent =
     basePrice > 0 && discountedBasePrice < basePrice
       ? (basePrice - discountedBasePrice) / basePrice
       : 0;
-  const finalUnitPrice = discountedBasePrice + unitSurcharge;
+  const finalUnitPrice = linePricing.unitPrice;
   const subtotal = finalUnitPrice * quantity;
 
   // -------------------------------------------------------------
   // Add Custom Apparel to Cart
   // -------------------------------------------------------------
   const handleAddToCart = () => {
+    if (!selectedProduct || quantity < Math.max(1, selectedProduct.min_order_quantity || 1)) {
+      setSaveError(selectedProduct ? `Minimum order is ${selectedProduct.min_order_quantity} pieces.` : 'Select an available catalog product first.');
+      return;
+    }
+    for (const [size, n] of Object.entries(breakdown)) {
+      if (!n) continue;
+      const v = findVariant(size);
+      if ((variants.length && !v) || v?.is_active === false || (v?.stock_quantity != null && n > v.stock_quantity)) {
+        setSaveError(`Check availability for ${selectedColor.name} / ${size}.`); return;
+      }
+    }
+    setSaveError(null);
     const snapshotUrl = canvasRef.current?.captureSnapshot() || null;
+    const front = [...artworks, ...textItems].find(l => l.visible !== false && zoneSide(l.zone) === 'front');
+    const back = [...artworks, ...textItems].find(l => l.visible !== false && zoneSide(l.zone) === 'back');
+    const describe = (l: typeof front) => l ? { zone: l.zone, ...('url' in l ? { artworkUrl: l.url, artworkName: l.name } : { text: l.text, color: l.color, fontFamily: l.fontFamily }), scale: l.scale, posX: l.posX, posY: l.posY, rotation: l.rotation, printTechnique } : undefined;
     const customItem: CartItem = {
       id: `custom-${garmentType}-${Date.now()}`,
       type: 'custom_apparel',
@@ -723,22 +821,26 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
       price: finalUnitPrice,
       quantity,
       selectedColor: selectedColor.name,
-      selectedSize,
+      selectedSize: sizeSplit ? Object.entries(sizeSplit).filter(([,n]) => n > 0).map(([s,n]) => `${s}:${n}`).join(', ') : selectedSize,
+      pricingSnapshot: { basePrice, tiers: selectedProduct.bulk_price_tiers || [], placement: placementMode, adjustment },
+      bulkMatrixDetails: { source:'studio', rows: Object.entries(breakdown).filter(([,n]) => n > 0).map(([size, quantity]) => ({ id: `${selectedColor.name}-${size}`, color: selectedColor.name, size, quantity })), sizeBreakdown: breakdown, totalUnits: quantity },
       customDetails: {
         garmentType: garmentType as any,
         gsm: garmentType === 'hoodies' ? 380 : 240,
         colorHex: selectedColor.hex,
         previewUrl: snapshotUrl || undefined,
-        frontDesign: {
-          zone: activeZone,
-          artworkUrl: activeArtwork?.url || (artworks[0]?.url) || undefined,
-          printTechnique,
-        },
+        placementMode,
+        artworkAfterOrder: artworkLater,
+        frontDesign: artworkLater ? undefined : describe(front),
+        backDesign: artworkLater ? undefined : describe(back),
+        layers: artworkLater ? { artworks:[], textItems:[] } : { artworks, textItems },
         surcharge: unitSurcharge,
       },
     };
 
-    addItem(customItem);
+    const editId = searchParams.get('cartItem');
+    if (editId && restoredCartRef.current === editId) replaceItem(editId, customItem);
+    else addItem(customItem);
     setAddedToCartToast(true);
     setTimeout(() => setAddedToCartToast(false), 3500);
   };
@@ -777,6 +879,8 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
         printTechnique,
         customizationConfig: {
           quantity,
+          sizeSplit,
+          artworkLater,
           artworks,
           zones: Array.from(new Set([...artworks.map((a) => a.zone), ...textItems.map((t) => t.zone)])),
         },
@@ -864,12 +968,22 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
         </div>
       </div>
 
+      <div className="mb-5 rounded-2xl border border-slate-500/40 p-4 space-y-2">
+        <p className="text-xs font-bold uppercase tracking-wider text-[#D97745]">Design journey</p>
+        <p className="text-sm font-semibold">1. Choose garment · 2. Add artwork · 3. Review sizes and cart</p>
+        <div className="flex flex-wrap gap-3 text-xs">
+          <button type="button" aria-pressed={!artworkLater} onClick={() => setArtworkLater(false)} className="rounded-lg border px-3 py-2">Design myself</button>
+          <button type="button" aria-pressed={artworkLater} onClick={() => setArtworkLater(true)} className="rounded-lg border px-3 py-2">Send artwork later</button>
+          <Link href="/bulk-orders" className="rounded-lg border px-3 py-2">Need help with a team order?</Link>
+        </div>
+        {artworkLater && <p className="text-xs text-slate-400">Your order will be marked for artwork to be supplied later. The estimate includes one front print.</p>}
+      </div>
       {/* Main 3-Column Studio Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* ========================================================= */}
         {/* LEFT PANEL: 1. Choose Your Clothing, 2. Add Your Design, 3. Choose Printing */}
         {/* ========================================================= */}
-        <div className="lg:col-span-4 bg-white border border-slate-200/80 rounded-3xl p-5 sm:p-6 shadow-xs flex flex-col gap-6 max-h-[880px] overflow-y-auto">
+        <div className="min-w-0 lg:col-span-5 xl:col-span-4 bg-white border border-slate-200/80 rounded-3xl p-5 sm:p-6 shadow-xs flex flex-col gap-6">
           {/* GROUP 1: CHOOSE YOUR CLOTHING */}
           <div className="space-y-4">
             <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
@@ -959,11 +1073,11 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
                 Size
               </label>
               <div className="grid grid-cols-5 gap-1.5">
-                {['S', 'M', 'L', 'XL', '2XL'].map((s) => (
+                {(selectedProduct?.sizes?.length ? selectedProduct.sizes : ['S', 'M', 'L', 'XL', 'XXL']).map((s) => (
                   <button
                     key={s}
                     type="button"
-                    onClick={() => setSelectedSize(s)}
+                    onClick={() => {setSelectedSize(s); setSizeSplit(null);}}
                     className={`py-2 rounded-xl text-xs font-bold transition-all border ${selectedSize === s
                       ? 'bg-[#171717] text-white border-[#171717]'
                       : 'bg-[#FAF9F5] text-slate-700 border-slate-200 hover:border-slate-300'
@@ -1036,7 +1150,7 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
               type="file"
               ref={fileInputRef}
               onChange={handleFileUpload}
-              accept=".png,.jpg,.jpeg,.webp,.svg,.pdf"
+              accept={ARTWORK_ACCEPT}
               className="hidden"
             />
 
@@ -1090,6 +1204,7 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
+                      {layerActions(art.id, art.locked)}
                       {/* Visibility Toggle */}
                       <button
                         type="button"
@@ -1161,6 +1276,7 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
+                      {layerActions(txt.id, txt.locked)}
                       {/* Visibility Toggle */}
                       <button
                         type="button"
@@ -1221,6 +1337,13 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
                   Artwork Controls
                 </span>
               </div>
+
+              <button type="button" disabled={activeArtwork.locked || /\.pdf($|\?)/i.test(activeArtwork.url)} onClick={() => setEditingArt(activeArtwork.id)} className="text-xs font-semibold text-[#D97745] underline disabled:opacity-50">Crop or remove background</button>
+              {activeArtwork.pixelWidth && <div className="space-y-1 text-xs text-slate-500">
+                <p>Source resolution {activeArtwork.pixelWidth} × {activeArtwork.pixelHeight} px</p>
+                <label className="block">Intended print width (cm, optional)<input type="number" min="0.1" step="0.1" value={activeArtwork.printWidthCm || ''} onChange={e => updateActiveArtwork({printWidthCm: +e.target.value || undefined})} className="block w-full rounded-lg border p-2" /></label>
+                {activeArtwork.printWidthCm && activeArtwork.pixelHeight && <p role="status">Intended size {activeArtwork.printWidthCm.toFixed(1)} × {(activeArtwork.printWidthCm * activeArtwork.pixelHeight / activeArtwork.pixelWidth).toFixed(1)} cm · Estimated {Math.round(activeArtwork.pixelWidth / (activeArtwork.printWidthCm / 2.54))} DPI{activeArtwork.pixelWidth / (activeArtwork.printWidthCm / 2.54) < 300 ? ' · Low resolution for a 300 DPI target' : ''}</p>}
+              </div>}
 
               {/* Layer Rename Input */}
               <div>
@@ -1377,9 +1500,7 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
                   activeText.zone === 'left_chest' ||
                   activeText.zone === 'right_chest'
                     ? 16
-                    : garmentType === 'hoodies'
-                    ? 24
-                    : 28;
+                    : 40;
                 return (
                   <div>
                     <div className="flex items-center justify-between mb-1">
@@ -1400,6 +1521,7 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
                       placeholder="Enter text..."
                       className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-[#FAF9F5] text-xs font-bold text-slate-900 focus:outline-none focus:border-slate-400"
                     />
+                    {maxChars < 40 && <p className="mt-1 text-xs text-slate-400">This placement has a smaller print area. Choose a larger area for up to 40 characters.</p>}
                   </div>
                 );
               })()}
@@ -1604,23 +1726,47 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
         {/* ========================================================= */}
         {/* CENTER PANEL: Large 3D Garment Viewport                   */}
         {/* ========================================================= */}
-        <div className="lg:col-span-5 h-[620px] sm:h-[740px] lg:h-[880px] flex flex-col">
+        <div className="min-w-0 lg:col-span-7 xl:col-span-8 grid grid-cols-1 2xl:grid-cols-8 gap-6 items-start">
+        <div className="min-w-0 2xl:col-span-5 flex flex-col gap-3">
+          <div className="flex gap-2 items-center justify-between">
+            <span className="text-xs font-semibold">Design preview</span>
+            <div className="flex gap-1">{(['3d','2d'] as const).map(mode => <button key={mode} type="button" aria-pressed={previewMode === mode} onClick={() => {setPreviewMode(mode); setPreviewSide(zoneSide(activeZone));}} className={`px-3 py-2 rounded-lg text-xs font-bold ${previewMode === mode ? 'bg-[#D97745] text-white' : 'bg-slate-500/15'}`}>{mode.toUpperCase()}</button>)}</div>
+          </div>
+          <div className="rounded-xl border border-slate-600 bg-[#151924] p-3 space-y-3">
+            <div className="flex flex-wrap gap-2 text-xs">
+              <button type="button" onClick={()=>fileInputRef.current?.click()} className="rounded-lg bg-orange-700 px-3 py-2" disabled={uploadingArtwork}>Upload image</button>
+              <button type="button" onClick={()=>{handleAddNewText();setPreviewMode('2d');setPreviewSide(zoneSide(activeZone));}} className="rounded-lg border border-slate-600 px-3 py-2">Add text</button>
+              <button type="button" onClick={()=>{setPreviewMode('2d');setPreviewSide(zoneSide(activeZone));}} className="rounded-lg border border-slate-600 px-3 py-2">Move / resize on garment</button>
+            </div>
+            <label className="block text-xs">Selected layer<select className="block w-full min-w-0 rounded-lg bg-[#151924] border border-slate-600 p-2 mt-1" value={selectedElementId||''} onChange={e=>{setSelectedElementId(e.target.value);const l=[...artworks,...textItems].find(l=>l.id===e.target.value);if(l)setPreviewSide(zoneSide(l.zone));}}><option value="">Select a layer</option>{orderedLayers(artworks,textItems).map(l=><option key={l.item.id} value={l.item.id}>{l.kind==='art'?l.item.name||'Image':l.item.text}{l.item.locked?' (locked)':''}</option>)}</select></label>
+            {selectedElementId&&<div className="flex flex-wrap gap-3 text-xs"><button type="button" onClick={()=>toggleLock(selectedElementId)}>{(activeArtwork||activeText)?.locked?'Unlock layer':'Lock layer'}</button><button type="button" disabled={(activeArtwork||activeText)?.locked} onClick={()=>moveLayer(selectedElementId,'up')}>Bring forward</button><button type="button" disabled={(activeArtwork||activeText)?.locked} onClick={()=>moveLayer(selectedElementId,'down')}>Send backward</button></div>}
+            {(activeArtwork||activeText)&&<fieldset disabled={(activeArtwork||activeText)?.locked} className="space-y-3 disabled:opacity-50">
+              {activeArtwork&&<button type="button" disabled={/\.pdf($|\?)/i.test(activeArtwork.url)} onClick={()=>setEditingArt(activeArtwork.id)} className="rounded-lg bg-orange-700 px-3 py-2 text-xs">Crop · Background · Eraser</button>}
+              {activeText&&<div className="flex flex-wrap gap-2"><label className="flex-1 min-w-0 text-xs">Your text<input value={activeText.text} maxLength={40} onChange={e=>updateActiveText({text:e.target.value})} className="block w-full rounded-lg border border-slate-600 bg-[#151924] p-2" /></label><label className="text-xs">Text colour<input type="color" value={activeText.color} onChange={e=>updateActiveText({color:e.target.value})} className="block h-9 w-12" /></label></div>}
+              {activeText&&<div className="flex flex-wrap gap-2 items-end"><label className="text-xs flex-1 min-w-0">Font<select value={activeText.fontFamily} onChange={e=>updateActiveText({fontFamily:e.target.value})} className="block w-full rounded-lg border border-slate-600 bg-[#151924] p-2">{FONT_OPTIONS.map(f=><option key={f.value} value={f.value}>{f.label}</option>)}</select></label><button type="button" aria-pressed={!!activeText.isBold} onClick={()=>updateActiveText({isBold:!activeText.isBold})} className="border border-slate-600 rounded-lg p-2 text-xs">Bold</button><button type="button" aria-pressed={!!activeText.isItalic} onClick={()=>updateActiveText({isItalic:!activeText.isItalic})} className="border border-slate-600 rounded-lg p-2 text-xs">Italic</button></div>}
+              <div className="grid grid-cols-2 gap-3 text-xs"><label>Size<input aria-label="Selected layer size" className="block w-full" type="range" min="0.05" max="1" step="0.01" value={(activeArtwork||activeText)!.scale} onChange={e=>activeArtwork?updateActiveArtwork({scale:+e.target.value}):updateActiveText({scale:+e.target.value})} /></label><label>Rotation<input aria-label="Selected layer rotation" className="block w-full" type="range" min="0" max="360" value={(activeArtwork||activeText)!.rotation} onChange={e=>activeArtwork?updateActiveArtwork({rotation:+e.target.value}):updateActiveText({rotation:+e.target.value})} /></label></div>
+              <div className="flex flex-wrap gap-2 text-xs"><button type="button" onClick={()=>activeArtwork?updateActiveArtwork({posX:0,posY:0}):updateActiveText({posX:0,posY:0})}>Centre</button><button type="button" onClick={()=>activeArtwork?duplicateArtwork(activeArtwork):activeText&&duplicateText(activeText)}>Duplicate</button><button type="button" onClick={()=>activeArtwork?deleteArtwork(activeArtwork.id):activeText&&deleteText(activeText.id)}>Delete</button></div>
+            </fieldset>}
+          </div>
+          {previewMode === '2d' && <QuickPreview garment={garmentType} color={selectedColor.hex} artworks={artworkLater ? [] : artworks} texts={artworkLater ? [] : textItems} side={previewSide} selectedId={selectedElementId} onSelect={setSelectedElementId} onTransform={updates=>activeArtwork?updateActiveArtwork(updates):updateActiveText(updates)} setSide={s => {setPreviewSide(s); setActiveZone(s === 'back' ? 'back_center' : garmentType === 'caps' ? 'front_center_panel' : 'front_chest');}} />}
+          <div className={previewMode === '3d' ? 'h-[480px] sm:h-[580px] lg:h-[620px]' : 'hidden'}>
           <ThreeGarmentCanvas
             ref={canvasRef}
             garmentType={garmentType}
             colorHex={selectedColor.hex}
-            artworks={artworks}
-            textItems={textItems}
+            artworks={artworkLater ? [] : artworks}
+            textItems={artworkLater ? [] : textItems}
             activeZone={activeZone}
             selectedElementId={selectedElementId}
             onZoneChange={(zone) => setActiveZone(zone)}
           />
+          </div>
         </div>
 
         {/* ========================================================= */}
         {/* RIGHT PANEL: 4. Your Price & Checkout Actions             */}
         {/* ========================================================= */}
-        <div className="lg:col-span-3 bg-white border border-slate-200/80 rounded-3xl p-5 sm:p-6 shadow-xs flex flex-col gap-5">
+        <div className="min-w-0 2xl:col-span-3 bg-white border border-slate-200/80 rounded-3xl p-5 sm:p-6 shadow-xs flex flex-col gap-5">
           {/* Header */}
           <div>
             <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
@@ -1664,6 +1810,9 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
                 </button>
               ))}
             </div>
+            <button type="button" className="mt-2 text-xs font-semibold text-[#D97745] underline" onClick={() => setSizeSplit(sizeSplit ? null : { [selectedSize]: quantity })}>{sizeSplit ? 'Use one size' : 'Split quantities by size'}</button>
+            {sizeSplit && <div className="grid grid-cols-5 gap-2 mt-2">{(selectedProduct?.sizes?.length ? selectedProduct.sizes : ['S','M','L','XL','XXL']).map(s => <label key={s} className="text-xs">{s}<input type="number" min="0" step="1" value={sizeSplit[s] || 0} onChange={e => setSizeSplit(prev => ({...prev, [s]: Math.max(0, Math.floor(+e.target.value || 0))}))} className="w-full rounded-lg border p-1" /></label>)}</div>}
+            <p className="mt-2 text-xs text-slate-400">{quantity} pieces selected{linePricing.nextTier ? ` · ${linePricing.unitsToNextTier} more for ${formatINR(Number(linePricing.nextTier.unit_price))}/pc garment price` : ''}</p>
           </div>
 
           {/* Your Design Summary Card */}
@@ -1688,7 +1837,12 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
           </div>
 
           {/* Pricing Breakdown Card */}
-          <div className="p-4 rounded-2xl bg-slate-900 text-white space-y-2.5">
+          {catalogStatus !== 'ready' || !selectedProduct ? (
+            <div role="status" className="p-4 rounded-2xl border border-slate-500/40 text-sm space-y-2">
+              <p>{catalogStatus === 'loading' ? 'Loading catalog prices…' : 'Catalog pricing is currently unavailable. You can explore the preview while you retry.'}</p>
+              {catalogStatus !== 'loading' && <button type="button" onClick={() => setCatalogAttempt(n => n + 1)} className="text-[#E88758] underline">Retry catalog</button>}
+            </div>
+          ) : <div className="p-4 rounded-2xl bg-slate-900 text-white space-y-2.5">
             <div className="flex justify-between text-xs text-slate-300">
               <span>Clothing Price:</span>
               <span>{formatINR(basePrice)}</span>
@@ -1712,7 +1866,7 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
               <span className="text-xs font-semibold text-slate-400">Total Price ({quantity} pcs):</span>
               <span className="text-xl font-heading font-black text-[#D97745]">{formatINR(subtotal)}</span>
             </div>
-          </div>
+          </div>}
 
           {/* Action Buttons */}
           <div className="space-y-2.5 pt-1">
@@ -1731,6 +1885,7 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
             <button
               type="button"
               onClick={handleAddToCart}
+              disabled={catalogStatus !== 'ready' || !selectedProduct}
               className="w-full h-12 rounded-2xl bg-[#D97745] hover:bg-[#C26233] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
             >
               <ShoppingBag className="w-4 h-4" /> Add to Cart
@@ -1762,6 +1917,22 @@ export default function CustomStudio({ isStandalonePage = false }: { isStandalon
           </div>
         </div>
       </div>
+      </div>
+      {pendingUpload && <ArtworkEditor url={pendingUpload.url} onClose={()=>setPendingUpload(null)} onUseOriginal={async()=>{if(!await uploadArtwork(pendingUpload.file))throw new Error('Upload failed. Please retry.');}} onApply={async blob=>{if(!await uploadArtwork(new File([blob],'edited-'+pendingUpload.file.name.replace(/\.[^.]+$/,'')+'.png',{type:'image/png'}),pendingUpload.file))throw new Error('Upload failed. Please retry.');}} />}
+      {editingArt && (() => {
+        const art = artworks.find(a => a.id === editingArt);
+        if (!art) return null;
+        return <ArtworkEditor url={art.url} originalUrl={art.originalUrl} onClose={() => setEditingArt(null)} onApply={async blob => {
+          const fd = new FormData(); fd.append('file', blob, 'edited-artwork.png');
+          const res = await fetch('/api/upload-artwork', {method:'POST', body:fd});
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error(data.error || 'Could not save artwork.');
+          const bitmap = await createImageBitmap(blob);
+          pushHistorySnapshot(true);
+          setArtworks(prev => prev.map(a => a.id === art.id ? {...a, originalUrl:a.originalUrl || a.url, url:data.url, pixelWidth:bitmap.width, pixelHeight:bitmap.height} : a));
+          bitmap.close();
+        }} />;
+      })()}
     </div>
   );
 }

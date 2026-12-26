@@ -17,6 +17,8 @@ interface BulkPriceCalculatorProps {
   initialQuantity?: number;
   compact?: boolean;
   onQuoteAction?: (summary: {
+    productId: string;
+    sizeBreakdown?: Record<string, number>;
     productName: string;
     quantity: number;
     unitPrice: number;
@@ -66,7 +68,7 @@ export default function BulkPriceCalculator({
   const effectiveQuantity = useSizeMatrix ? Math.max(1, matrixTotal) : Math.max(1, manualQty);
 
   const pricing = useMemo(() => {
-    const basePrice = Number(activeProduct?.base_price || 399);
+    const basePrice = Number(activeProduct?.base_price ?? activeProduct?.price ?? 0);
     const tiers = activeProduct?.bulk_price_tiers || [];
     return calculateQuantityTierPricing(basePrice, tiers, effectiveQuantity);
   }, [activeProduct, effectiveQuantity]);
@@ -334,6 +336,8 @@ export default function BulkPriceCalculator({
                 type="button"
                 onClick={() =>
                   onQuoteAction({
+                    productId: activeProduct?.id || '',
+                    sizeBreakdown: useSizeMatrix ? sizeDist : undefined,
                     productName: activeProduct?.name || 'Custom Apparel',
                     quantity: effectiveQuantity,
                     unitPrice: pricing.unitPrice,

@@ -90,7 +90,7 @@ export async function getAuthenticatedUser(request: Request): Promise<{
       .eq('id', user.id)
       .maybeSingle();
 
-    const role = (profileData?.role || user.user_metadata?.role || 'customer') as 'customer' | 'admin' | 'super_admin';
+    const role = (profileData?.role || 'customer') as 'customer' | 'admin' | 'super_admin';
 
     const profile: AuthUser = {
       id: user.id,

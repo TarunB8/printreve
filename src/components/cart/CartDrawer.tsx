@@ -1,243 +1,69 @@
 'use client';
 
-import React, { useState } from 'react';
-import Image from 'next/image';
+import { useState } from 'react';
 import Link from 'next/link';
-import { X, Trash2, ArrowRight, Check } from 'lucide-react';
+import { X, Trash2, ArrowRight, Minus, Plus } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { formatINR } from '@/lib/utils';
+import { cartEditHref } from '@/lib/cart-edit';
 import CheckoutModal from './CheckoutModal';
 
 export default function CartDrawer() {
-  const { items, isOpen, closeCart, removeItem, updateQuantity, subtotal, discount, totalAmount } = useCart();
-  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
-
+  const { items, isOpen, closeCart, removeItem, updateQuantity, subtotal, shippingFee, totalAmount } = useCart();
+  const [checkout, setCheckout] = useState(false);
   if (!isOpen) return null;
-
-  const totalUnits = items.reduce((acc, i) => acc + i.quantity, 0);
-
+  const count = items.reduce((sum, item) => sum + item.quantity, 0);
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden animate-in fade-in duration-150">
-      {/* Backdrop */}
-      <div
-        onClick={closeCart}
-        className="absolute inset-0 bg-black/40 backdrop-blur-[2px] transition-opacity"
-      />
-
-      <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
-        <div className="w-screen max-w-[460px] bg-white border-l border-[rgba(17,24,39,0.11)] text-[#111827] flex flex-col shadow-2xl">
-          {/* Header */}
-          <div className="h-16 px-6 border-b border-[rgba(17,24,39,0.08)] flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <h2 className="font-heading text-lg font-bold text-[#111827]">Cart</h2>
-              <span className="text-[13px] text-[rgba(17,24,39,0.56)] font-normal">
-                {totalUnits} {totalUnits === 1 ? 'unit' : 'units'}
-              </span>
-            </div>
-            <button
-              onClick={closeCart}
-              className="w-8 h-8 rounded-lg hover:bg-black/5 flex items-center justify-center text-[rgba(17,24,39,0.6)] hover:text-[#111827] transition-colors"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Cart Items List */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-4">
-            {items.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-center space-y-3 py-16">
-                <div className="w-12 h-12 rounded-full bg-[rgba(17,24,39,0.05)] flex items-center justify-center text-[rgba(17,24,39,0.4)]">
-                  <X className="w-5 h-5" />
+    <div className="fixed inset-0 z-50 bg-black/50" role="dialog" aria-modal="true" aria-label="Shopping cart">
+      <button className="absolute inset-0 w-full" aria-label="Close cart" onClick={closeCart} />
+      <div className="absolute right-0 inset-y-0 w-full max-w-[460px] bg-[#14171b] text-[#f2f3f5] border-l border-white/10 flex flex-col shadow-2xl">
+        <header className="h-16 px-6 border-b border-white/10 flex items-center justify-between">
+          <h2 className="font-heading text-lg font-bold">Cart <span className="text-sm font-normal text-slate-400">({count} units)</span></h2>
+          <button onClick={closeCart} aria-label="Close cart" className="p-2 rounded-lg hover:bg-white/10"><X size={18} /></button>
+        </header>
+        <div className="flex-1 overflow-y-auto p-6 space-y-4">
+          {!items.length && <div className="py-16 text-center space-y-4">
+            <h3 className="font-bold">Your cart is empty</h3>
+            <Link href="/shop" onClick={closeCart} className="inline-block rounded-lg bg-orange-600 px-4 py-2 text-white">Browse shop</Link>
+          </div>}
+          {items.map(item => {
+            const mixed = (item.bulkMatrixDetails?.rows.length || 0) > 1;
+            const edit = cartEditHref(item);
+            return <article key={item.id} className="rounded-2xl border border-white/10 bg-white/5 p-4 space-y-3">
+              <div className="flex gap-3">
+                {item.image && <img src={item.image} alt="" className="w-14 h-14 object-contain rounded-lg bg-white/10" />}
+                <div className="flex-1 min-w-0">
+                  <h3 className="font-bold">{item.name}</h3>
+                  <p className="text-sm text-slate-300">{item.selectedColor} · {item.selectedSize}</p>
+                  {item.customDetails?.placementMode && <p className="text-xs text-slate-400">Print · {item.customDetails.placementMode.replace(/_/g, ' ')}</p>}
+                  {item.customDetails?.artworkAfterOrder && <p className="text-xs text-slate-400">Artwork to follow</p>}
                 </div>
+                <button onClick={() => removeItem(item.id)} aria-label={`Remove ${item.name}`} className="text-slate-400 hover:text-red-300"><Trash2 size={16} /></button>
+              </div>
+              <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-3">
                 <div>
-                  <h3 className="text-[15px] font-bold text-[#111827]">Your cart is empty</h3>
-                  <p className="text-[12.5px] text-[rgba(17,24,39,0.56)] mt-1">
-                    Add standard products or design a custom tee in our 3D Studio.
-                  </p>
+                  <p className="text-xs text-slate-400">{formatINR(item.price)} / piece</p>
+                  {edit && <Link href={edit} onClick={closeCart} className="text-sm text-orange-300 underline">Edit choices</Link>}
                 </div>
-                <Link
-                  href="/studio"
-                  onClick={closeCart}
-                  className="mt-2 h-9 px-4 rounded-[8px] bg-[#EA580C] hover:bg-[#C2410C] text-white text-[12.5px] font-semibold transition-colors flex items-center gap-1.5"
-                >
-                  Start Designing
-                </Link>
+                <div className="flex items-center gap-2">
+                  {!mixed && <button aria-label="Decrease quantity" onClick={() => updateQuantity(item.id, item.quantity - 1)} className="p-1 rounded hover:bg-white/10"><Minus size={15} /></button>}
+                  <span className="text-sm">{item.quantity}</span>
+                  {!mixed && <button aria-label="Increase quantity" onClick={() => updateQuantity(item.id, item.quantity + 1)} className="p-1 rounded hover:bg-white/10"><Plus size={15} /></button>}
+                </div>
+                <strong className="text-sm">{formatINR(item.price * item.quantity)}</strong>
               </div>
-            ) : (
-              items.map((item) => {
-                const isCustom = item.type === 'custom_apparel' || item.type === 'custom_tshirt';
-                const lineGross = item.price * item.quantity;
-                const lineDiscount = isCustom && totalUnits >= 10 ? lineGross * (totalUnits >= 25 ? 0.25 : 0.15) : 0;
-                const lineTotal = lineGross - lineDiscount;
-
-                return (
-                  <div
-                    key={item.id}
-                    className="p-4 rounded-[14px] bg-[#FAFAFA] border border-[rgba(17,24,39,0.08)] space-y-3"
-                  >
-                    <div className="flex gap-3">
-                      <div className="relative w-14 h-14 rounded-[10px] bg-white border border-[rgba(17,24,39,0.08)] overflow-hidden shrink-0 flex items-center justify-center p-1">
-                        <Image
-                          src={item.image}
-                          alt={item.name}
-                          width={48}
-                          height={48}
-                          className="object-contain"
-                        />
-                      </div>
-
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-start justify-between">
-                          <div>
-                            <h4 className="text-[13.5px] font-bold text-[#111827] truncate">
-                              {item.name}
-                            </h4>
-                            <p className="text-[11.5px] text-[rgba(17,24,39,0.56)]">
-                              {isCustom ? `${item.customDetails?.fit === 'classic' ? 'Classic 180 GSM' : 'Oversized 240 GSM'} · ${item.selectedColor} · ${item.selectedSize}` : `${item.selectedColor} / ${item.selectedSize}`}
-                            </p>
-                          </div>
-                          <button
-                            onClick={() => removeItem(item.id)}
-                            className="text-[rgba(17,24,39,0.4)] hover:text-rose-600 transition-colors"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-
-                        {/* Custom zones or multi-size summary */}
-                        {item.bulkMatrixDetails?.sizeBreakdown && (
-                          <div className="mt-1.5 text-[11px] text-[#6B7280] font-mono">
-                            Sizes:{' '}
-                            {Object.entries(item.bulkMatrixDetails.sizeBreakdown)
-                              .map(([sz, q]) => `${sz}×${q}`)
-                              .join(', ')}
-                          </div>
-                        )}
-                        {isCustom && item.customDetails && (
-                          <div className="mt-1.5 text-[11px] text-[rgba(17,24,39,0.7)] space-y-0.5">
-                            {item.customDetails.placementMode ? (
-                              <div className="flex items-center gap-1 font-medium text-emerald-800 capitalize">
-                                <span>Print: {item.customDetails.placementMode.replace(/_/g, ' ')}</span>
-                                <Check className="w-3 h-3 text-emerald-600" />
-                              </div>
-                            ) : (
-                              <div className="flex items-center gap-1 font-medium text-emerald-800">
-                                <span>Custom Print Configured</span>
-                                <Check className="w-3 h-3 text-emerald-600" />
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Pricing, Quantity & Discount */}
-                    <div className="pt-2 border-t border-[rgba(17,24,39,0.06)] flex items-center justify-between text-[12px]">
-                      <div>
-                        <span className="text-[rgba(17,24,39,0.7)]">
-                          ₹{item.price.toFixed(2)} / unit
-                        </span>
-                        <div className="text-[11px] text-[#EA580C] font-medium">
-                          {lineDiscount > 0 ? `${totalUnits >= 25 ? '25%' : '15%'} off −${formatINR(lineDiscount)}` : 'No bulk discount'}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-3">
-                        <div className="flex items-center gap-1.5 border border-[rgba(17,24,39,0.12)] rounded-[6px] bg-white p-0.5">
-                          <button
-                            onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                            className="w-5 h-5 rounded flex items-center justify-center text-xs font-semibold hover:bg-black/5"
-                          >
-                            −
-                          </button>
-                          <span className="font-mono text-[12px] font-semibold text-[#111827] w-5 text-center">
-                            {item.quantity}
-                          </span>
-                          <button
-                            onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                            className="w-5 h-5 rounded flex items-center justify-center text-xs font-semibold hover:bg-black/5"
-                          >
-                            +
-                          </button>
-                        </div>
-
-                        <div className="text-right">
-                          <span className="text-[11px] text-[rgba(17,24,39,0.5)] block">Line total</span>
-                          <span className="font-heading font-bold text-[13.5px] text-[#111827]">
-                            {formatINR(lineTotal)}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          {/* Bottom Summary & Checkout */}
-          {items.length > 0 && (
-            <div className="p-6 border-t border-[rgba(17,24,39,0.08)] bg-white space-y-4">
-              {/* Tier status indicator */}
-              <div className="space-y-1 text-[11.5px]">
-                <div className={`flex items-center justify-between p-1.5 rounded-[6px] ${totalUnits >= 10 && totalUnits < 25 ? 'bg-orange-50 text-[#EA580C] font-semibold' : 'text-[rgba(17,24,39,0.6)]'}`}>
-                  <span>10+ units · 15% off</span>
-                  {totalUnits >= 10 && <Check className="w-3.5 h-3.5" />}
-                </div>
-                <div className={`flex items-center justify-between p-1.5 rounded-[6px] ${totalUnits >= 25 ? 'bg-orange-50 text-[#EA580C] font-semibold' : 'text-[rgba(17,24,39,0.6)]'}`}>
-                  <span>25+ units · 25% off</span>
-                  {totalUnits >= 25 && <Check className="w-3.5 h-3.5" />}
-                </div>
-              </div>
-
-              {/* Totals */}
-              <div className="pt-2 border-t border-[rgba(17,24,39,0.08)] space-y-1.5 text-[12.5px]">
-                <div className="flex justify-between text-[rgba(17,24,39,0.7)]">
-                  <span>Subtotal</span>
-                  <span>{formatINR(subtotal)}</span>
-                </div>
-                {discount > 0 && (
-                  <div className="flex justify-between text-[#EA580C] font-medium">
-                    <span>Bulk discount</span>
-                    <span>−{formatINR(discount)}</span>
-                  </div>
-                )}
-                <div className="pt-2 border-t border-[rgba(17,24,39,0.08)] flex justify-between items-baseline">
-                  <div>
-                    <span className="font-heading text-base font-bold text-[#111827] block">Total</span>
-                    <span className="text-[10.5px] text-[rgba(17,24,39,0.5)]">Prices in INR, inclusive of taxes</span>
-                  </div>
-                  <span className="font-heading text-2xl font-black text-[#111827]">
-                    {formatINR(totalAmount)}
-                  </span>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setIsCheckoutOpen(true)}
-                className="w-full h-12 rounded-[10px] bg-[#EA580C] hover:bg-[#C2410C] text-white text-[14px] font-semibold shadow-sm transition-all flex items-center justify-center gap-2"
-              >
-                <span>Proceed to Checkout</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={closeCart}
-                className="w-full text-center text-[12.5px] text-[rgba(17,24,39,0.6)] hover:text-[#111827] transition-colors"
-              >
-                Continue shopping
-              </button>
-            </div>
-          )}
+            </article>;
+          })}
         </div>
+        {!!items.length && <footer className="p-6 border-t border-white/10 space-y-3">
+          <div className="flex justify-between text-sm text-slate-300"><span>Subtotal</span><span>{formatINR(subtotal)}</span></div>
+          <div className="flex justify-between text-sm text-slate-300"><span>Shipping</span><span>{formatINR(shippingFee)}</span></div>
+          <div className="flex justify-between text-lg font-bold"><span>Total</span><span>{formatINR(totalAmount)}</span></div>
+          <p className="text-xs text-slate-400">Volume pricing is included in unit prices. Tax is not calculated separately here.</p>
+          <button onClick={() => setCheckout(true)} className="w-full h-12 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-semibold flex items-center justify-center gap-2">Proceed to checkout <ArrowRight size={16} /></button>
+        </footer>}
       </div>
-
-      <CheckoutModal
-        isOpen={isCheckoutOpen}
-        onClose={() => setIsCheckoutOpen(false)}
-      />
+      <CheckoutModal isOpen={checkout} onClose={() => setCheckout(false)} />
     </div>
   );
 }

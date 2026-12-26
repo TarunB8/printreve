@@ -23,6 +23,7 @@ import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { formatINR } from '@/lib/utils';
 import { getAuthHeaders } from '@/lib/supabase';
+import { cartEditHref } from '@/lib/cart-edit';
 
 export default function CartPage() {
   const router = useRouter();
@@ -32,6 +33,7 @@ export default function CartPage() {
     totalCount,
     subtotal,
     discount,
+    shippingFee,
     totalAmount,
     updateQuantity,
     removeItem,
@@ -119,7 +121,7 @@ export default function CartPage() {
       // 1. Validate cart items and prices on server
       const res = await fetch('/api/cart/validate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...await getAuthHeaders() },
         body: JSON.stringify({
           userId: user.id,
           items,
@@ -296,6 +298,9 @@ export default function CartPage() {
                       <h3 className="font-heading text-sm sm:text-base font-bold text-slate-900 leading-snug">
                         {item.name}
                       </h3>
+                      {cartEditHref(item) ? (
+                        <Link className="text-xs font-semibold text-orange-700 underline" href={cartEditHref(item)!}>Edit choices</Link>
+                      ) : null}
 
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
                         {item.selectedColor && (
@@ -354,6 +359,8 @@ export default function CartPage() {
                       <div className="flex items-center border border-slate-200 rounded-xl bg-[#FAF9F5] p-0.5">
                         <button
                           type="button"
+                          aria-label="Decrease quantity"
+                          disabled={(item.bulkMatrixDetails?.rows.length || 0) > 1}
                           onClick={() => updateQuantity(item.id, item.quantity - 1)}
                           className="w-8 h-8 rounded-lg hover:bg-white text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
                         >
@@ -364,6 +371,8 @@ export default function CartPage() {
                         </span>
                         <button
                           type="button"
+                          aria-label="Increase quantity"
+                          disabled={(item.bulkMatrixDetails?.rows.length || 0) > 1}
                           onClick={() => updateQuantity(item.id, item.quantity + 1)}
                           className="w-8 h-8 rounded-lg hover:bg-white text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
                         >
@@ -430,7 +439,7 @@ export default function CartPage() {
 
                   <div className="flex justify-between text-slate-600">
                     <span>Estimated Shipping:</span>
-                    <span className="text-emerald-700 font-bold uppercase text-[11px]">Free Shipping</span>
+                    <span className="font-bold">{formatINR(shippingFee)}</span>
                   </div>
                 </div>
 
@@ -441,7 +450,7 @@ export default function CartPage() {
                       {formatINR(totalAmount)}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-400">All prices include applicable GST and proofing.</p>
+                  <p className="text-[11px] text-slate-500">Volume pricing is included in unit prices. Tax is not calculated separately here.</p>
                 </div>
 
                 {user && (
@@ -575,7 +584,7 @@ export default function CartPage() {
                   <span>Printreve Assurance</span>
                 </div>
                 <p className="text-[11px] text-slate-500 leading-relaxed">
-                  Every order includes digital proof approval within 48 hours, high-density fabric checks, and secure packaging.
+                  Custom artwork is reviewed through the proof workflow before production. Proof timing depends on the studio review.
                 </p>
               </div>
             </div>

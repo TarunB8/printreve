@@ -2,12 +2,18 @@ import { NextResponse } from 'next/server';
 import { getStoreQuotes, addStoreQuote, updateStoreQuoteStatus } from '@/lib/store';
 import { supabase } from '@/lib/supabase';
 import { getAuthenticatedUser } from '@/lib/auth-server';
+import { quoteMetadata } from '@/lib/quote-metadata';
 
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const email = searchParams.get('email');
 
+    const { user, profile } = await getAuthenticatedUser(request);
+    const admin = profile?.role === 'admin' || profile?.role === 'super_admin';
+    if (!admin && (!email || !user?.email || user.email.toLowerCase() !== email.trim().toLowerCase())) {
+      return NextResponse.json({success:false, error:'Unauthorized.'}, {status:403});
+    }
     if (email) {
       const { data, error } = await supabase
         .from('bulk_quotes')
@@ -55,14 +61,8 @@ export async function POST(request: Request) {
 
     // Build rich notes string containing size breakdown, artwork references, and pricing estimates
     let richNotes = body.notes || '';
-    const metadata: any = {};
-    if (body.sizeBreakdown) metadata.sizeBreakdown = body.sizeBreakdown;
-    if (body.artworkUrl) metadata.artworkUrl = body.artworkUrl;
-    if (body.estimatedPrice) metadata.estimatedPrice = body.estimatedPrice;
-    if (body.targetDeliveryDate) metadata.targetDeliveryDate = body.targetDeliveryDate;
-    if (body.printTechnique) metadata.printTechnique = body.printTechnique;
-    if (body.printPosition) metadata.printPosition = body.printPosition;
-    if (body.userId) metadata.userId = body.userId;
+    const {user} = await getAuthenticatedUser(request);
+    const metadata = quoteMetadata(body, user?.id);
 
     if (Object.keys(metadata).length > 0) {
       richNotes = `${richNotes ? richNotes + '\n\n' : ''}[BULK_SPEC_DATA]: ${JSON.stringify(metadata)}`;
@@ -100,6 +100,8 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    const {profile} = await getAuthenticatedUser(request);
+    if (profile?.role !== 'admin' && profile?.role !== 'super_admin') return NextResponse.json({success:false, error:'Unauthorized.'}, {status:403});
     const body = await request.json();
     const { id, status } = body;
     if (!id || !status) {

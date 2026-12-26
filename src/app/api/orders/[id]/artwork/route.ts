@@ -71,6 +71,10 @@ export async function POST(
     const timeline: any[] = [...(meta.timeline || [])];
     const nowIso = new Date().toISOString();
 
+    if (action === 'approve' && (order.items || []).some((i: any) => i.customDetails || i.artwork_url) && meta.customer_proof?.status !== 'APPROVED') {
+      return NextResponse.json({success:false, error:'Publish a proof and wait for customer approval before releasing custom work.'}, {status:409});
+    }
+
     let newOrderStatus = order.order_status;
     let newArtworkStatus = meta.artwork_approval_status || 'AWAITING_REVIEW';
 

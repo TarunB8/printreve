@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import AnnouncementsAndReviewsPanel from '@/components/admin/AnnouncementsAndReviewsPanel';
+import ProofPublisher from '@/components/admin/ProofPublisher';
 import {
   Package,
   Layers,
@@ -3661,6 +3662,14 @@ export default function AdminPage() {
                 )}
 
                 {/* Artwork Action Buttons */}
+                <ProofPublisher orderId={selectedOrderForDetail.id} onPublished={() => {
+                  authFetch(`/api/orders/${selectedOrderForDetail.id}?isAdmin=true`).then(r => r.json()).then(data => {
+                    if (data.success && data.order) {
+                      setSelectedOrderForDetail(data.order);
+                      setOrders(prev => prev.map(o => o.id === data.order.id ? data.order : o));
+                    }
+                  }).catch(() => setActionError('Proof published. Refresh the order to see its status.'));
+                }} />
                 <div className="flex flex-wrap items-center gap-2 pt-2">
                   <button
                     onClick={() => handleArtworkDecision(selectedOrderForDetail.id, 'approve', 'Approved by PrintReve Studio.')}

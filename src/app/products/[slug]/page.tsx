@@ -1,6 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, use } from 'react';
+import React, { useState, useEffect, useMemo, use, useRef } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { ARTWORK_ACCEPT, validateArtworkFile } from '@/lib/artwork';
 import Link from 'next/link';
 import Image from 'next/image';
 import {
@@ -54,7 +56,9 @@ const SIZE_CHART_HOODIE = [
 
 export default function ProductDetailPage({ params }: ProductDetailPageProps) {
   const { slug } = use(params);
-  const { addItem } = useCart();
+  const { addItem, replaceItem, items } = useCart();
+  const searchParams = useSearchParams();
+  const restored = useRef<string | null>(null);
 
   const [product, setProduct] = useState<Product | null>(null);
   const [recommendations, setRecommendations] = useState<Product[]>([]);
@@ -84,6 +88,22 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
 
   const [formError, setFormError] = useState<string | null>(null);
   const [justAdded, setJustAdded] = useState(false);
+
+  useEffect(() => {
+    const id = searchParams.get('cartItem');
+    const item = items.find(i => i.id === id);
+    if (!id || !item || !product || item.productId !== product.id || restored.current === id) return;
+    restored.current = id;
+    setSelectedColor(item.selectedColor);
+    setSizeQuantities(item.bulkMatrixDetails?.sizeBreakdown || {[item.selectedSize]:item.quantity});
+    const d = item.customDetails;
+    setPlacement((d?.placementMode || 'front') as PrintPlacement);
+    setCustomMode(d?.artworkAfterOrder ? 'artwork_after_order' : item.artwork_url ? 'upload_artwork' : d?.frontDesign?.text || d?.backDesign?.text ? 'custom_text' : 'none');
+    setArtworkUrl(item.artwork_url || null);
+    setArtworkName(d?.frontDesign?.artworkName || d?.backDesign?.artworkName || null);
+    setCustomText(d?.frontDesign?.text || d?.backDesign?.text || '');
+    setCustomInstructions(item.printingInstructions || '');
+  }, [searchParams, items, product]);
 
   useEffect(() => {
     let active = true;
@@ -224,7 +244,7 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
     return (
       product.variants.find(
         (v) => v.size === sz && (!selectedColor || v.color_name.toLowerCase() === selectedColor.toLowerCase())
-      ) || product.variants.find((v) => v.size === sz) || null
+      ) || null
     );
   };
 
@@ -252,10 +272,8 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
     [product]
   );
 
-  const pricing = useMemo(
-    () => calculateQuantityTierPricing(basePrice, activeTiers, Math.max(1, totalQuantity)),
-    [basePrice, activeTiers, totalQuantity]
-  );
+  const adjustment = totalQuantity ? Object.entries(sizeQuantities).reduce((sum, [size, qty]) => sum + (Number(getVariantForSize(size)?.price_adjustment) || 0) * qty, 0) / totalQuantity : 0;
+  const pricing = calculateQuantityTierPricing(basePrice, activeTiers, Math.max(1, totalQuantity), adjustment);
 
   const printSurchargePerUnit = customMode === 'none' ? 0 : PLACEMENT_SURCHARGE[placement] || 0;
   const effectiveUnitPrice = pricing.unitPrice + printSurchargePerUnit;
@@ -286,6 +304,8 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
   const handleArtworkUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const invalid = validateArtworkFile(file);
+    if (invalid) { setArtError(invalid); e.target.value = ''; return; }
     setArtError(null);
     setUploadingArt(true);
     try {
@@ -314,6 +334,9 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
     if (totalQuantity < 1) {
       setFormError('Please enter quantity for at least one size.');
       return;
+    }
+    if (totalQuantity < Math.max(1, product.min_order_quantity || 1)) {
+      setFormError(`Minimum order is ${product.min_order_quantity} pieces.`); return;
     }
 
     // Validate variant stock per size
@@ -349,7 +372,7 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
       colorsList.find((c) => c.name === selectedColor)?.hex || '#171717';
     const apparelCat = (mainCategory === 'hoodies' ? 'hoodies' : 'round-neck-t-shirts') as Product['category'];
 
-    addItem({
+    const cartItem: import('@/types').CartItem = {
       id: `${product.id}-${selectedColor}-${sizeLabel}-${customMode}-${placement}-${Date.now()}`,
       type: activeSizesKeys.length > 1 || isCustomized ? 'bulk_batch' : 'standard',
       productId: product.id,
@@ -357,13 +380,15 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
       name: product.name,
       category: apparelCat,
       price: effectiveUnitPrice,
+      pricingSnapshot: {basePrice, tiers:activeTiers, placement:isCustomized ? placement : 'none', adjustment},
       quantity: totalQuantity,
       selectedColor: selectedColor || 'Standard',
       selectedSize: sizeLabel,
       image: activeImage?.url || '',
-      artwork_url: artworkUrl || undefined,
+      artwork_url: customMode === 'upload_artwork' ? artworkUrl || undefined : undefined,
       printingInstructions: customInstructions.trim() || undefined,
       bulkMatrixDetails: {
+        source: 'product',
         rows: Object.entries(activeBreakdown).map(([size, quantity]) => ({
           id: `${selectedColor}-${size}`,
           color: selectedColor || 'Standard',
@@ -402,9 +427,9 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
                 ? {
                     zone: placement === 'left_chest' ? 'left_chest' : 'front_chest',
                     printTechnique: 'dtf',
-                    artworkUrl: artworkUrl || undefined,
-                    artworkName: artworkName || undefined,
-                    text: customText.trim() || undefined,
+                    artworkUrl: customMode === 'upload_artwork' ? artworkUrl || undefined : undefined,
+                    artworkName: customMode === 'upload_artwork' ? artworkName || undefined : undefined,
+                    text: customMode === 'custom_text' ? customText.trim() || undefined : undefined,
                   }
                 : undefined,
             backDesign:
@@ -412,14 +437,16 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
                 ? {
                     zone: 'upper_back',
                     printTechnique: 'dtf',
-                    artworkUrl: artworkUrl || undefined,
-                    artworkName: artworkName || undefined,
-                    text: customText.trim() || undefined,
+                    artworkUrl: customMode === 'upload_artwork' ? artworkUrl || undefined : undefined,
+                    artworkName: customMode === 'upload_artwork' ? artworkName || undefined : undefined,
+                    text: customMode === 'custom_text' ? customText.trim() || undefined : undefined,
                   }
                 : undefined,
           }
         : undefined,
-    });
+    };
+    if (restored.current) replaceItem(restored.current, cartItem);
+    else addItem(cartItem);
 
     setJustAdded(true);
     window.setTimeout(() => setJustAdded(false), 2500);
@@ -475,9 +502,9 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
         </div>
 
         {/* Two-Column Product Detail */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="product-detail-grid grid grid-cols-1 lg:grid-cols-2 gap-6 xl:gap-10 items-start">
           {/* LEFT COLUMN: Gallery, Front/Back Views & Zoom */}
-          <div className="lg:col-span-6 space-y-4 lg:sticky lg:top-28">
+          <div className="product-gallery min-w-0 space-y-4">
             <div
               onTouchStart={(e) => {
                 touchStartX.current = e.touches[0]?.clientX ?? null;
@@ -579,9 +606,17 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
           </div>
 
           {/* RIGHT COLUMN: Configuration, Slabs, Multi-Size Matrix, Customization & Summary */}
-          <div className="lg:col-span-6 space-y-6">
+          <div className="min-w-0 space-y-6">
+          <div className="mb-4 rounded-2xl border border-[#D97745]/40 p-4 space-y-2">
+            <h2 className="font-bold text-[var(--ink-primary)]">Preview your logo</h2>
+            <p className="text-xs text-[var(--ink-muted)]">Design on this garment or choose to share artwork later.</p>
+            <div className="flex flex-wrap gap-3 text-xs font-semibold text-[#E88758]">
+              <Link href={`/studio?${new URLSearchParams({productId:product.id, type:studioType, color:selectedColor, sizes:JSON.stringify(sizeQuantities)})}`}>Design myself →</Link>
+              <button type="button" onClick={() => {setCustomMode('artwork_after_order'); document.getElementById('branding-options')?.scrollIntoView({behavior:'smooth', block:'center'});}}>Send artwork later / need help →</button>
+            </div>
+          </div>
             {/* Title & Specs */}
-            <div className="bg-[#FFFFFF] border border-[#E5E7EB] rounded-3xl p-6 space-y-4">
+            <div id="branding-options" className="scroll-mt-32 bg-[#FFFFFF] border border-[#E5E7EB] rounded-3xl p-4 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
                 {product.gsm && (
                   <span className="px-2.5 py-1 rounded-lg bg-[#F7F5F0] border border-[#E5E7EB] text-[#171717] font-mono">
@@ -914,7 +949,7 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
                         <span>{artworkName ? `Uploaded: ${artworkName}` : 'Choose Artwork File'}</span>
                         <input
                           type="file"
-                          accept=".png,.jpg,.jpeg,.webp,.svg,.pdf"
+                          accept={ARTWORK_ACCEPT}
                           onChange={handleArtworkUpload}
                           className="hidden"
                         />
@@ -1039,6 +1074,7 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
                 Size Chart ({mainCategory === 'hoodies' ? 'Hoodies' : 'T-Shirts'})
               </h2>
             </div>
+            <p className="text-xs text-[#6B7280]">General reference measurements. Confirm the size chart for this specific garment with the team before ordering.</p>
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse">
                 <thead>
@@ -1073,7 +1109,7 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
             <div className="flex items-start gap-2.5">
               <ShieldCheck className="w-4 h-4 text-[#D97745] shrink-0 mt-0.5" />
               <p>
-                <strong className="text-[#171717]">Printing Methods:</strong> Full-colour DTF transfer, bulk screen printing, and embroidery. Digital proof shared before press.
+                <strong className="text-[#171717]">Printing Methods:</strong> {product.printing_options?.length ? product.printing_options.join(', ') : 'Confirm available printing methods with the team.'}
               </p>
             </div>
             <div className="flex items-start gap-2.5">
@@ -1085,7 +1121,7 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
             <div className="flex items-start gap-2.5">
               <Truck className="w-4 h-4 text-[#D97745] shrink-0 mt-0.5" />
               <p>
-                <strong className="text-[#171717]">Dispatch &amp; Delivery:</strong> Standard production dispatch after proof approval, with order tracking inside My Account.
+                <strong className="text-[#171717]">Dispatch &amp; Delivery:</strong> Check your order status in My Account. Contact the team for a delivery estimate.
               </p>
             </div>
           </div>

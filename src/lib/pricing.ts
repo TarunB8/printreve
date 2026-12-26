@@ -1,4 +1,4 @@
-import { BulkPriceTier } from '@/types';
+import type { BulkPriceTier } from '../types';
 
 export interface QuantityPricingResult {
   totalQuantity: number;
@@ -24,6 +24,31 @@ export const PRINT_METHOD_SURCHARGE: Record<string, number> = {
   screen: 0,
   embroidery: 40,
 };
+
+export function placementFee(placement?: string): number {
+  return PLACEMENT_SURCHARGE[placement || 'none'] ?? 0;
+}
+
+// Existing checkout shipping rule, shared by the cart and order endpoint.
+export function calculateShipping(subtotal: number) { return subtotal >= 999 ? 0 : 99; }
+
+export function placementFromZones(zones: string[]): 'none' | 'front' | 'back' | 'left_chest' | 'front_back' {
+  const front = zones.some(z => !z.includes('back'));
+  const back = zones.some(z => z.includes('back'));
+  if (front && back) return 'front_back';
+  if (back) return 'back';
+  if (front) return zones.every(z => z === 'left_chest') ? 'left_chest' : 'front';
+  return 'none';
+}
+
+/** Product tiers already include volume savings. Add printing once per piece. */
+export function calculateCatalogLine(base: number, tiers: BulkPriceTier[] | undefined, quantity: number, placement?: string, adjustment = 0, method = 'dtf') {
+  const garment = calculateQuantityTierPricing(base, tiers, quantity, adjustment);
+  const printFee = placementFee(placement) + (placement && placement !== 'none' ? PRINT_METHOD_SURCHARGE[method] || 0 : 0);
+  const unitPrice = Math.round((garment.unitPrice + printFee) * 100) / 100;
+  return { ...garment, printFee, unitPrice,
+    subtotal: Math.round(unitPrice * garment.totalQuantity * 100) / 100 };
+}
 
 /**
  * Authoritative client & server quantity-based pricing calculator.

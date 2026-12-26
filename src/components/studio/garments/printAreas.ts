@@ -86,6 +86,7 @@ export interface DecalPlacementInput {
   isBold?: boolean;
   isItalic?: boolean;
   artworkUrl?: string | null;
+  compositeCanvas?: HTMLCanvasElement;
 }
 
 const DECAL_CONTAINER_NAME = '__printreve_decals__';
@@ -98,6 +99,14 @@ export async function renderCrispDecalTexture(
   input: DecalPlacementInput,
   renderer: THREE.WebGLRenderer
 ): Promise<THREE.CanvasTexture | null> {
+  if (input.compositeCanvas) {
+    const tex = new THREE.CanvasTexture(input.compositeCanvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    return tex;
+  }
   const hasArt = Boolean(input.artworkUrl);
   const cleanText = (input.text || '').trim();
   if (!hasArt && !cleanText) return null;

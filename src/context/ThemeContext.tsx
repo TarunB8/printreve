@@ -161,7 +161,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         allThemes: Object.values(THEME_PRESETS),
       }}
     >
-      <div className="min-h-screen transition-colors duration-300">
+      <div className="storefront-theme min-h-screen">
         {children}
       </div>
     </ThemeContext.Provider>

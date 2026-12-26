@@ -3,6 +3,8 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { CartItem } from '@/types';
 import { useAuth } from './AuthContext';
+import { getAuthHeaders } from '@/lib/supabase';
+import { calculateCatalogLine, calculateShipping } from '@/lib/pricing';
 
 interface CartContextType {
   items: CartItem[];
@@ -11,6 +13,7 @@ interface CartContextType {
   openCart: () => void;
   closeCart: () => void;
   addItem: (item: CartItem) => void;
+  replaceItem: (id: string, item: CartItem) => void;
   removeItem: (id: string) => void;
   updateQuantity: (id: string, qty: number) => void;
   clearCart: () => void;
@@ -19,6 +22,7 @@ interface CartContextType {
   subtotal: number;
   discount: number;
   totalAmount: number;
+  shippingFee: number;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -57,7 +61,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       setIsLoading(true);
       try {
         // Fetch server cart
-        const res = await fetch(`/api/cart?userId=${user.id}`);
+        const headers = await getAuthHeaders();
+        const res = await fetch(`/api/cart?userId=${user.id}`, {headers});
         const data = await res.json();
 
         if (data.success && Array.isArray(data.items)) {
@@ -68,6 +73,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             const merged = [...serverItems];
 
             currentLocal.forEach((localItem) => {
+              if (merged.some(s => s.id === localItem.id)) return;
               // If standard item with matching product, size, and color, combine quantities
               if (localItem.type === 'standard') {
                 const existingIdx = merged.findIndex(
@@ -97,7 +103,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             // Save merged items back to server
             fetch('/api/cart', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: { 'Content-Type': 'application/json', ...headers },
               body: JSON.stringify({ userId: user.id, items: merged }),
             }).catch((err) => console.warn('Failed to save merged cart:', err));
 
@@ -126,10 +132,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
     // Debounced sync to server if user is logged in
     if (user && !isSyncingRef.current) {
-      const timer = setTimeout(() => {
+      const timer = setTimeout(async () => {
+        const headers = await getAuthHeaders();
         fetch('/api/cart', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...headers },
           body: JSON.stringify({ userId: user.id, items }),
         }).catch((err) => console.warn('Cloud cart autosync note:', err));
       }, 600);
@@ -144,7 +151,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const addItem = (newItem: CartItem) => {
     setItems((prev) => {
       // Check if standard item already exists with same size/color
-      if (newItem.type === 'standard') {
+      if (newItem.type === 'standard' && !newItem.pricingSnapshot && !newItem.bulkMatrixDetails) {
         const index = prev.findIndex(
           (i) =>
             i.type === 'standard' &&
@@ -169,21 +176,32 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const removeItem = (id: string) => {
     setItems((prev) => prev.filter((i) => i.id !== id));
   };
+  const replaceItem = (id: string, item: CartItem) => {
+    setItems(prev => prev.map(i => i.id === id ? {...item, id} : i));
+    setIsOpen(true);
+  };
 
   const updateQuantity = (id: string, qty: number) => {
     if (qty <= 0) {
       removeItem(id);
       return;
     }
-    setItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, quantity: qty } : item))
-    );
+    setItems(prev => prev.map(item => {
+      if (item.id !== id) return item;
+      const rows = item.bulkMatrixDetails?.rows;
+      if (rows && rows.length > 1) return item;
+      const snap = item.pricingSnapshot;
+      const price = snap ? Math.round(calculateCatalogLine(snap.basePrice, snap.tiers, qty, snap.placement, snap.adjustment, snap.method).unitPrice * 100) / 100 : item.price;
+      const bulkMatrixDetails = item.bulkMatrixDetails && rows?.length === 1 ? { ...item.bulkMatrixDetails,
+        rows: [{...rows[0], quantity:qty}], sizeBreakdown:{[rows[0].size]:qty}, totalUnits:qty } : item.bulkMatrixDetails;
+      return {...item, quantity:qty, price, bulkMatrixDetails};
+    }));
   };
 
   const clearCart = () => {
     setItems([]);
     if (user) {
-      fetch(`/api/cart?userId=${user.id}`, { method: 'DELETE' }).catch(() => {});
+      getAuthHeaders().then(headers => fetch(`/api/cart?userId=${user.id}`, { method: 'DELETE', headers })).catch(() => {});
     }
   };
 
@@ -191,7 +209,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     if (!user) return;
     setIsLoading(true);
     try {
-      const res = await fetch(`/api/cart?userId=${user.id}`);
+      const res = await fetch(`/api/cart?userId=${user.id}`, {headers: await getAuthHeaders()});
       const data = await res.json();
       if (data.success && Array.isArray(data.items)) {
         setItems(data.items);
@@ -207,20 +225,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const totalCount = items.reduce((acc, item) => acc + (item.quantity || 0), 0);
   const subtotal = items.reduce((acc, item) => acc + (item.price || 0) * (item.quantity || 0), 0);
 
-  // Bulk volume discount slabs:
-  // 10-24 items: 10%
-  // 25-49 items: 15%
-  // 50+ items: 20%
-  let discount = 0;
-  if (totalCount >= 50) {
-    discount = Math.round(subtotal * 0.20);
-  } else if (totalCount >= 25) {
-    discount = Math.round(subtotal * 0.15);
-  } else if (totalCount >= 10) {
-    discount = Math.round(subtotal * 0.10);
-  }
+  const discount = 0; // Quantity savings are included in each product's unit price.
 
-  const totalAmount = Math.max(0, subtotal - discount);
+  const shippingFee = totalCount ? calculateShipping(subtotal) : 0;
+  const totalAmount = Math.max(0, subtotal - discount + shippingFee);
 
   return (
     <CartContext.Provider
@@ -231,6 +239,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         openCart,
         closeCart,
         addItem,
+        replaceItem,
         removeItem,
         updateQuantity,
         clearCart,
@@ -239,6 +248,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         subtotal,
         discount,
         totalAmount,
+        shippingFee,
       }}
     >
       {children}

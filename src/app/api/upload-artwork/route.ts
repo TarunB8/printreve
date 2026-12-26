@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import fs from 'fs';
 import path from 'path';
+import { validateArtworkFile, validateArtworkBytes } from '@/lib/artwork';
 
 export async function POST(request: Request) {
   try {
@@ -9,9 +10,14 @@ export async function POST(request: Request) {
     const file = formData.get('file') as File | null;
     const bucket = (formData.get('bucket') as string) || 'customer-designs';
 
-    if (!file) {
+    if (!file || typeof file === 'string') {
       return NextResponse.json({ success: false, error: 'No file provided' }, { status: 400 });
     }
+    if (!['customer-designs', 'print-artworks'].includes(bucket)) {
+      return NextResponse.json({ success: false, error: 'Invalid artwork bucket.' }, { status: 400 });
+    }
+    const invalid = validateArtworkFile(file);
+    if (invalid) return NextResponse.json({ success: false, error: invalid }, { status: 400 });
 
     // Validate MIME types
     const allowedTypes = [
@@ -39,6 +45,9 @@ export async function POST(request: Request) {
     }
 
     const buffer = Buffer.from(await file.arrayBuffer());
+    if (!validateArtworkBytes(file.name, buffer)) {
+      return NextResponse.json({ success: false, error: 'File contents do not match a supported artwork format.' }, { status: 400 });
+    }
     const fileExt = file.name.split('.').pop() || 'png';
     const cleanExt = fileExt.toLowerCase().replace(/[^a-z0-9]/g, '');
     const fileName = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}.${cleanExt}`;
@@ -81,6 +90,10 @@ export async function POST(request: Request) {
         fileSize: file.size,
         mimeType: file.type,
       });
+    }
+
+    if (process.env.NODE_ENV === 'production') {
+      return NextResponse.json({success:false, error:'Artwork storage is unavailable. Please retry.'}, {status:503});
     }
 
     // Graceful fallback: If Supabase bucket is not yet created in Supabase dashboard,

@@ -21,12 +21,14 @@ import {
   Calendar,
 } from 'lucide-react';
 import { ApparelCategory, BulkMatrixRow, CartItem, Product } from '@/types';
-import { calculateApparelUnitPrice, PRINTING_CHARGES, PRICING_SLABS } from '@/lib/store';
+import { calculateCatalogLine, PLACEMENT_SURCHARGE, PRINT_METHOD_SURCHARGE } from '@/lib/pricing';
 import { formatINR } from '@/lib/utils';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
-import { supabase } from '@/lib/supabase';
+import { getAuthHeaders } from '@/lib/supabase';
 import BulkPriceCalculator from '@/components/pricing/BulkPriceCalculator';
+import { ARTWORK_ACCEPT, validateArtworkFile } from '@/lib/artwork';
+import { validateSizeRows } from '@/lib/size-validation';
 
 interface ProductOption {
   id: string;
@@ -38,34 +40,27 @@ interface ProductOption {
 
 export default function BulkOrdersPage() {
   const router = useRouter();
-  const { addItem } = useCart();
+  const { addItem, replaceItem, items } = useCart();
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const pendingRows = useRef<BulkMatrixRow[] | null>(null);
   const { user, openAuthModal } = useAuth();
 
   // 1. Category & Product Selection
   const [category, setCategory] = useState<ApparelCategory>('round-neck-t-shirts');
-  const [dbProducts, setDbProducts] = useState<ProductOption[]>([]);
   const [liveProducts, setLiveProducts] = useState<Product[]>([]);
-  const [selectedProduct, setSelectedProduct] = useState<ProductOption | null>(null);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
-  // Available colors (T-Shirts & Hoodies only)
-  const availableColors: Record<string, string[]> = {
-    'round-neck-t-shirts': ['Warm Ivory', 'Obsidian Charcoal', 'Burnt Coral', 'Muted Beige', 'Classic Navy', 'Forest Moss'],
-    'polo-t-shirts': ['Charcoal Stealth', 'Classic Navy', 'Warm Ivory', 'Vintage Olive'],
-    'hoodies': ['Obsidian Slate', 'Warm Cream', 'Burnt Ochre', 'Heather Grey', 'Deep Burgundy'],
-  };
-
-  const currentColors = availableColors[category] || availableColors['round-neck-t-shirts'];
-  const availableSizes = ['S', 'M', 'L', 'XL', 'XXL'];
+  const currentColors = selectedProduct?.variants?.length
+    ? [...new Set(selectedProduct.variants.filter(v => v.is_active !== false).map(v => v.color_name))]
+    : (selectedProduct?.colors || []).map(c => c.name);
+  const availableSizes = selectedProduct?.variants?.length
+    ? [...new Set(selectedProduct.variants.filter(v => v.is_active !== false).map(v => v.size))]
+    : selectedProduct?.sizes || [];
 
   // 2. Matrix rows: multi-color and size quantities
-  const [rows, setRows] = useState<BulkMatrixRow[]>([
-    { id: 'row-1', color: currentColors[0], size: 'M', quantity: 20 },
-    { id: 'row-2', color: currentColors[1] || currentColors[0], size: 'L', quantity: 30 },
-    { id: 'row-3', color: currentColors[0], size: 'XL', quantity: 25 },
-  ]);
-
+  const [rows, setRows] = useState<BulkMatrixRow[]>([]);
   // 3. Artwork & Customization
-  const [printPosition, setPrintPosition] = useState<'front' | 'back' | 'both'>('front');
+  const [printPosition, setPrintPosition] = useState<'front' | 'back' | 'both' | 'left_chest' | 'none'>('front');
   const [printTechnique, setPrintTechnique] = useState<'dtf' | 'screen' | 'embroidery'>('dtf');
   const [artworkFile, setArtworkFile] = useState<File | null>(null);
   const [artworkPreview, setArtworkPreview] = useState<string | null>(null);
@@ -76,6 +71,7 @@ export default function BulkOrdersPage() {
   // Saved 3D designs integration
   const [savedDesigns, setSavedDesigns] = useState<any[]>([]);
   const [selectedDesignId, setSelectedDesignId] = useState<string>('');
+  const [restoredLayers, setRestoredLayers] = useState<NonNullable<CartItem['customDetails']>['layers']>();
 
   // 4. Quote Submission Form State
   const [companyName, setCompanyName] = useState('');
@@ -95,19 +91,12 @@ export default function BulkOrdersPage() {
   useEffect(() => {
     async function loadCatalog() {
       try {
-        const res = await fetch('/api/products');
+        const res = await fetch('/api/products?status=published&includeDetails=true');
         const json = await res.json();
         const data: Product[] = json.products || [];
-        if (data.length > 0) {
-          setLiveProducts(data);
-          setDbProducts(data as any);
-          const matching = data.find((p) => {
-            if (category === 'hoodies') return p.slug.includes('hoodie');
-            if (category === 'polo-t-shirts') return p.slug.includes('polo');
-            return p.slug.includes('t-shirt') || p.slug.includes('crewneck') || p.slug.includes('tee');
-          });
-          setSelectedProduct((matching || data[0]) as any);
-        }
+        const matching = data.filter(p => p.category === category && p.in_stock !== false);
+        setLiveProducts(matching);
+        setSelectedProduct(matching[0] || null);
       } catch (e) {
         console.warn('Catalogue load note:', e);
       }
@@ -120,7 +109,7 @@ export default function BulkOrdersPage() {
     if (!user) return;
     async function fetchDesigns() {
       try {
-        const res = await fetch(`/api/customer/customizations?userId=${user?.id}`);
+        const res = await fetch(`/api/customer/customizations?userId=${user?.id}`, {headers: await getAuthHeaders()});
         const data = await res.json();
         if (data.success && data.designs) {
           setSavedDesigns(data.designs);
@@ -133,14 +122,39 @@ export default function BulkOrdersPage() {
     if (user.user_metadata?.full_name && !contactName) setContactName(user.user_metadata.full_name);
   }, [user]);
 
-  // Reset rows when category changes
+  // Reset only when the selected catalog product changes.
   useEffect(() => {
-    const cols = availableColors[category] || availableColors['round-neck-t-shirts'];
-    setRows([
-      { id: `row-${Date.now()}-1`, color: cols[0], size: 'M', quantity: 20 },
-      { id: `row-${Date.now()}-2`, color: cols[1] || cols[0], size: 'L', quantity: 30 },
-    ]);
-  }, [category]);
+    if (pendingRows.current) {
+      setRows(pendingRows.current);
+      pendingRows.current = null;
+      return;
+    }
+    const color = selectedProduct?.variants?.find(v => v.is_active !== false)?.color_name || selectedProduct?.colors?.[0]?.name;
+    const size = selectedProduct?.variants?.find(v => v.is_active !== false)?.size || selectedProduct?.sizes?.[0];
+    setRows(color && size ? [{id: 'row-1', color, size, quantity: Math.max(1, selectedProduct?.min_order_quantity || 1)}] : []);
+  }, [selectedProduct?.id]);
+
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('cartItem');
+    const item = items.find(i => i.id === id && i.type === 'bulk_batch');
+    if (item && category !== item.category) { setCategory(item.category); return; }
+    const product = liveProducts.find(p => p.id === item?.productId);
+    if (!item || !product || editingId === id) return;
+    setEditingId(id);
+    setSelectedProduct(product);
+    setCategory(product.category);
+  }, [items, liveProducts, editingId, category]);
+
+  useEffect(() => {
+    const item = items.find(i => i.id === editingId);
+    if (!item || selectedProduct?.id !== item.productId) return;
+    setRows(item.bulkMatrixDetails?.rows || []);
+    setPrintPosition(item.customDetails?.placementMode === 'front_back' ? 'both' : item.customDetails?.placementMode === 'back' ? 'back' : item.customDetails?.placementMode === 'left_chest' ? 'left_chest' : item.customDetails?.placementMode === 'none' ? 'none' : 'front');
+    setPrintTechnique((item.bulkMatrixDetails?.printingType || 'dtf') as 'dtf' | 'screen' | 'embroidery');
+    setArtworkUrl(item.artwork_url || item.customDetails?.frontDesign?.artworkUrl || null);
+    setArtworkPreview(item.customDetails?.previewUrl || item.artwork_url || null);
+    setRestoredLayers(item.customDetails?.layers);
+  }, [editingId, selectedProduct?.id]);
 
   // Add / Remove rows in the size matrix
   const addRow = () => {
@@ -149,7 +163,7 @@ export default function BulkOrdersPage() {
       {
         id: `row-${Date.now()}`,
         color: currentColors[0],
-        size: 'L',
+        size: availableSizes[0] || '',
         quantity: 10,
       },
     ]);
@@ -164,37 +178,37 @@ export default function BulkOrdersPage() {
     setRows(rows.map((r) => (r.id === id ? { ...r, ...updates } : r)));
   };
 
-  // Pricing calculations
-  const totalUnits = rows.reduce((acc, r) => acc + (Math.max(0, Number(r.quantity)) || 0), 0);
-  const { pricePerPiece, slab } = calculateApparelUnitPrice(category, totalUnits);
-
-  let printChargePerPiece = 0;
-  if (printPosition === 'front' || printPosition === 'back') {
-    printChargePerPiece = PRINTING_CHARGES.front[printTechnique];
-  } else if (printPosition === 'both') {
-    printChargePerPiece = PRINTING_CHARGES.front[printTechnique] + PRINTING_CHARGES.back[printTechnique];
-  }
-
-  const effectiveUnitCost = pricePerPiece + printChargePerPiece;
+  // Use the same catalog tiers and variant adjustments as checkout.
+  const totalUnits = rows.reduce((acc, r) => acc + Math.max(0, Number(r.quantity) || 0), 0);
+  const placement = printPosition === 'both' ? 'front_back' : printPosition;
+  const adjustment = totalUnits ? rows.reduce((sum, row) => {
+    const variant = selectedProduct?.variants?.find(v => v.color_name === row.color && v.size === row.size);
+    return sum + (Number(variant?.price_adjustment) || 0) * row.quantity;
+  }, 0) / totalUnits : 0;
+  const basePrice = Number(selectedProduct?.base_price ?? selectedProduct?.price ?? 0);
+  const pricing = calculateCatalogLine(basePrice, selectedProduct?.bulk_price_tiers, totalUnits, placement, adjustment, printTechnique);
+  const pricePerPiece = pricing.unitPrice - pricing.printFee;
+  const printChargePerPiece = pricing.printFee;
+  const effectiveUnitCost = Math.round(pricing.unitPrice * 100) / 100;
   const grossTotal = effectiveUnitCost * totalUnits;
-  const singlePieceRetail = category === 'hoodies' ? 1399 : category === 'polo-t-shirts' ? 650 : 550;
-  const estimatedRetail = singlePieceRetail * totalUnits;
-  const totalSavings = Math.max(0, estimatedRetail - grossTotal);
-
-  // Next Tier calculation
-  const currentSlabs = PRICING_SLABS[category] || PRICING_SLABS['round-neck-t-shirts'];
-  const currentSlabIndex = currentSlabs.findIndex((s) => s.label === slab.label);
-  const nextSlab = currentSlabIndex < currentSlabs.length - 1 ? currentSlabs[currentSlabIndex + 1] : null;
-  const unitsNeededForNextTier = nextSlab ? Math.max(0, nextSlab.minQty - totalUnits) : 0;
+  const slab = {label: pricing.activeTier ? `From ${pricing.activeTier.min_quantity} pieces` : 'Base price'};
+  const nextSlab = pricing.nextTier ? {label: `From ${pricing.nextTier.min_quantity} pieces`, pricePerPiece: pricing.nextTier.unit_price} : null;
+  const unitsNeededForNextTier = pricing.unitsToNextTier;
+  const totalSavings = pricing.bulkSavings;
 
   // Handle artwork upload
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const validation = validateArtworkFile(file);
+    if (validation) { setQuoteError(validation); e.target.value = ''; return; }
+    setQuoteError(null);
+    setArtworkUrl(null);
 
     setArtworkFile(file);
     setArtworkPreview(URL.createObjectURL(file));
     setSelectedDesignId('');
+    setRestoredLayers(undefined);
 
     setUploadingArtwork(true);
     try {
@@ -209,9 +223,10 @@ export default function BulkOrdersPage() {
       const data = await res.json();
       if (data.success && data.url) {
         setArtworkUrl(data.url);
-      }
+      } else setQuoteError(data.error || 'Artwork upload failed. Please retry.');
     } catch (err) {
       console.warn('Artwork upload note:', err);
+      setQuoteError('Artwork upload failed. Please retry.');
     } finally {
       setUploadingArtwork(false);
     }
@@ -220,6 +235,8 @@ export default function BulkOrdersPage() {
   // Handle selecting a saved 3D design
   const handleSelectSavedDesign = (designId: string) => {
     setSelectedDesignId(designId);
+    setRestoredLayers(undefined);
+    setArtworkFile(null);
     const found = savedDesigns.find((d) => d.id === designId);
     if (found) {
       setArtworkUrl(found.artwork_url || null);
@@ -230,13 +247,17 @@ export default function BulkOrdersPage() {
 
   // 1. Add Bulk Batch to Cart
   const handleAddBatchToCart = () => {
-    if (totalUnits <= 0) {
+    if (!selectedProduct || totalUnits < (selectedProduct.min_order_quantity || 1)) {
       alert('Please enter at least 1 unit in the size matrix.');
+      return;
+    }
+    if (placement === 'none' && (artworkUrl || selectedDesignId || restoredLayers?.artworks.length || restoredLayers?.textItems.length)) {
+      setQuoteError('Choose a print position or remove the artwork for a plain garment.');
       return;
     }
 
     const batchItem: CartItem = {
-      id: `bulk-batch-${Date.now()}`,
+      id: editingId || `bulk-batch-${Date.now()}`,
       type: 'bulk_batch',
       productId: selectedProduct?.id,
       name: `Bulk ${selectedProduct?.name || category.replace('-', ' ')} Merch Batch`,
@@ -244,27 +265,46 @@ export default function BulkOrdersPage() {
       image: category === 'hoodies' ? '/assets/hoodie.jpg' : '/assets/tee.jpg',
       price: effectiveUnitCost,
       quantity: totalUnits,
+      artwork_url: artworkUrl || undefined,
       selectedColor: `${rows.length} Mixed Colorways`,
       selectedSize: `${totalUnits} Mixed Sizes`,
+      pricingSnapshot: {basePrice, tiers:selectedProduct.bulk_price_tiers || [], placement, adjustment, method:printTechnique},
       bulkMatrixDetails: {
+        source: 'bulk_desk',
         rows,
         totalUnits,
-        slabApplied: slab,
+        printingType: printTechnique,
       },
       customDetails: {
         garmentType: category,
+        placementMode: placement,
+        layers: selectedDesignId ? {
+          artworks: savedDesigns.find(d => d.id === selectedDesignId)?.customization_config?.artworks || [],
+          textItems: savedDesigns.find(d => d.id === selectedDesignId)?.text_elements || [],
+        } : restoredLayers,
         gsm: category === 'hoodies' ? 380 : 240,
         colorHex: '#171717',
-        frontDesign: {
+        frontDesign: placement === 'none' || placement === 'back' ? undefined : {
           zone: 'front_chest',
           printTechnique,
           artworkUrl: artworkUrl || artworkPreview || undefined,
         },
+        backDesign: placement === 'back' || placement === 'front_back' ? {
+          zone: 'upper_back', printTechnique, artworkUrl: artworkUrl || artworkPreview || undefined,
+        } : undefined,
         surcharge: printChargePerPiece,
       },
     };
 
-    addItem(batchItem);
+    if (uploadingArtwork || (artworkFile && !artworkUrl)) { setQuoteError('Wait for the artwork upload to finish or retry it.'); return; }
+    if (placement === 'none' && (artworkUrl || selectedDesignId || restoredLayers?.artworks.length || restoredLayers?.textItems.length)) {
+      setQuoteError('Choose a print position or remove the artwork for a plain garment.');
+      return;
+    }
+    try { validateSizeRows(batchItem, selectedProduct, selectedProduct.variants || []); }
+    catch (error) { setQuoteError(error instanceof Error ? error.message : 'Check the size matrix.'); return; }
+    if (editingId) replaceItem(editingId, batchItem);
+    else addItem(batchItem);
     setOrderAdded(true);
     setTimeout(() => setOrderAdded(false), 3500);
   };
@@ -275,7 +315,7 @@ export default function BulkOrdersPage() {
     setQuoteError(null);
     setQuoteSuccessNumber(null);
 
-    if (totalUnits < 1) {
+    if (!selectedProduct || totalUnits < (selectedProduct.min_order_quantity || 1)) {
       setQuoteError('Please specify quantities in the size matrix before submitting a quote.');
       return;
     }
@@ -284,6 +324,7 @@ export default function BulkOrdersPage() {
       setQuoteError('Please fill in organization name, contact name, and email address.');
       return;
     }
+    if (uploadingArtwork || (artworkFile && !artworkUrl)) { setQuoteError('Wait for the artwork upload to finish or retry it.'); return; }
 
     setSubmittingQuote(true);
 
@@ -296,6 +337,11 @@ export default function BulkOrdersPage() {
         phone: contactPhone.trim(),
         productCategory: category,
         productId: selectedProduct?.id || null,
+        sizeRows: rows,
+        designConfig: selectedDesignId ? {
+          ...savedDesigns.find(d => d.id === selectedDesignId)?.customization_config,
+          textItems: savedDesigns.find(d => d.id === selectedDesignId)?.text_elements || [],
+        } : restoredLayers,
         quantity: totalUnits,
         printTechnique,
         printPosition,
@@ -308,7 +354,7 @@ export default function BulkOrdersPage() {
 
       const res = await fetch('/api/bulk-quotes', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...await getAuthHeaders() },
         body: JSON.stringify(payload),
       });
 
@@ -349,6 +395,19 @@ export default function BulkOrdersPage() {
               products={liveProducts}
               initialQuantity={25}
               onQuoteAction={(summary) => {
+                const product = liveProducts.find(p => p.id === summary.productId);
+                if (!product) return;
+                setSelectedProduct(product);
+                const color = product.variants?.find(v => v.is_active !== false)?.color_name || product.colors?.[0]?.name;
+                const size = product.variants?.find(v => v.is_active !== false)?.size || product.sizes?.[0];
+                if (color && size) {
+                  const entries = Object.entries(summary.sizeBreakdown || {}).filter(([s,n]) => n > 0 && (!product.sizes?.length || product.sizes.includes(s)));
+                  const nextRows = entries.length ? entries.map(([s,n],i) => ({id:`calc-${i}`,color,size:s,quantity:n})) : [{id:'calc-0',color,size,quantity:summary.quantity}];
+                  if (selectedProduct?.id !== product.id) pendingRows.current = nextRows;
+                  setRows(nextRows);
+                }
+                setPrintPosition(summary.placement === 'front_back' ? 'both' : summary.placement === 'back' ? 'back' : summary.placement === 'left_chest' ? 'left_chest' : summary.placement === 'none' ? 'none' : 'front');
+                if (['dtf','screen','embroidery'].includes(summary.printMethod)) setPrintTechnique(summary.printMethod as 'dtf' | 'screen' | 'embroidery');
                 setSpecialNotes(
                   `Calculator Estimate: ${summary.productName} | Qty: ${summary.quantity} | Print: ${summary.printMethod.toUpperCase()} (${summary.placement}) | Est. Total: ₹${summary.total.toLocaleString('en-IN')}`
                 );
@@ -378,7 +437,7 @@ export default function BulkOrdersPage() {
               <span>Quotation Request Submitted Successfully!</span>
             </div>
             <p className="text-slate-600">
-              Your official quotation reference is <strong>{quoteSuccessNumber}</strong>. Our production team will review your artwork and size requirements within 24 hours.
+              Your quotation reference is <strong>{quoteSuccessNumber}</strong>. The team can review your artwork and size requirements using this reference.
             </p>
             <div className="pt-2 flex gap-3">
               <Link href="/account" className="font-bold text-[#D97745] underline">
@@ -419,9 +478,17 @@ export default function BulkOrdersPage() {
         {/* ============================================================= */}
         {/* MAIN 2-COLUMN DESK LAYOUT                                     */}
         {/* ============================================================= */}
+        <div className="mb-4">
+          <label className="text-sm font-semibold">Catalog product
+            <select className="ml-3 rounded-lg border p-2" value={selectedProduct?.id || ''} onChange={e => setSelectedProduct(liveProducts.find(p => p.id === e.target.value) || null)}>
+              {!liveProducts.length && <option value="">No available products</option>}
+              {liveProducts.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
+        </div>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* LEFT 7 COLS: SIZE MATRIX & ARTWORK */}
-          <div className="lg:col-span-7 space-y-6">
+          <div className="min-w-0 lg:col-span-7 space-y-6">
             {/* 1. Size-Wise Quantity Matrix Card */}
             <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">
@@ -454,7 +521,7 @@ export default function BulkOrdersPage() {
                     </span>
 
                     {/* Color Picker */}
-                    <div className="flex-1 w-full sm:w-auto">
+                    <div className="min-w-0 flex-1 w-full sm:w-auto">
                       <label className="block text-[10px] font-bold text-slate-500 mb-0.5 sm:hidden">
                         Colour
                       </label>
@@ -607,6 +674,7 @@ export default function BulkOrdersPage() {
                         setArtworkPreview(null);
                         setArtworkUrl(null);
                         setSelectedDesignId('');
+                        setRestoredLayers(undefined);
                       }}
                       className="text-rose-600 hover:text-rose-800 text-xs font-semibold p-1"
                     >
@@ -626,6 +694,8 @@ export default function BulkOrdersPage() {
                     className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-[#FAF9F5] text-xs font-semibold"
                   >
                     <option value="dtf">DTF Printing (High-Def Full Color)</option>
+                    <option value="screen">Screen printing</option>
+                    <option value="embroidery">Embroidery</option>
                   </select>
                 </div>
 
@@ -637,8 +707,10 @@ export default function BulkOrdersPage() {
                     className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-[#FAF9F5] text-xs font-semibold"
                   >
                     <option value="front">Front Chest Only</option>
+                    <option value="none">Plain garment</option>
                     <option value="back">Back Only</option>
-                    <option value="both">Both Front &amp; Back (+₹{PRINTING_CHARGES.back[printTechnique]}/pc)</option>
+                    <option value="left_chest">Left Chest</option>
+                    <option value="both">Both Front &amp; Back (+₹{(PLACEMENT_SURCHARGE.front_back - PLACEMENT_SURCHARGE.front)}/pc)</option>
                   </select>
                 </div>
               </div>
@@ -646,7 +718,7 @@ export default function BulkOrdersPage() {
           </div>
 
           {/* RIGHT 5 COLS: TIER VISUALIZER & ACTIONS */}
-          <div className="lg:col-span-5 space-y-6">
+          <div className="min-w-0 lg:col-span-5 space-y-6">
             {/* Live Pricing Breakdown Card */}
             <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs space-y-4">
               <h2 className="font-heading text-lg font-bold text-slate-900 pb-2 border-b border-slate-100">
@@ -710,7 +782,7 @@ export default function BulkOrdersPage() {
                   </span>
                 </div>
                 <p className="text-[10px] text-slate-400">
-                  *Transparent volume manufacturing estimate including standard proofing.
+                  *Transparent volume manufacturing estimate excluding shipping and separately calculated taxes.
                 </p>
               </div>
 

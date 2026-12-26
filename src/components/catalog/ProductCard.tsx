@@ -144,6 +144,10 @@ export default function ProductCard({ product }: ProductCardProps) {
             {specParts.join(' · ')}
           </p>
         )}
+        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#6B7280]">
+          {Number(product.min_order_quantity) > 0 && <span>Min. {product.min_order_quantity} pcs</span>}
+          {product.reviews_count > 0 && product.rating > 0 && <span>{Number(product.rating).toFixed(1)} / 5 · {product.reviews_count} reviews</span>}
+        </div>
 
         {/* Colour Swatches */}
         {colors.length > 0 && (
@@ -204,7 +208,7 @@ export default function ProductCard({ product }: ProductCardProps) {
             className="h-10 sm:h-9 px-2.5 rounded-xl bg-[#F7F5F0] border border-[#E5E7EB] hover:border-[#D97745] text-[#171717] text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1"
           >
             <Sparkles className="w-3.5 h-3.5 text-[#D97745]" />
-            <span>Customise</span>
+            <span>Preview logo</span>
           </Link>
         </div>
       </div>

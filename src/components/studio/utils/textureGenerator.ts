@@ -37,6 +37,12 @@ export interface ArtworkItem {
   rotation: number; // 0 to 360 degrees
   opacity?: number;
   visible?: boolean;
+  locked?: boolean;
+  layerOrder?: number;
+  originalUrl?: string;
+  pixelWidth?: number;
+  pixelHeight?: number;
+  printWidthCm?: number;
 }
 
 export interface TextItem {
@@ -54,6 +60,8 @@ export interface TextItem {
   isBold?: boolean;
   isItalic?: boolean;
   visible?: boolean;
+  locked?: boolean;
+  layerOrder?: number;
 }
 
 export interface TextureRenderParams {

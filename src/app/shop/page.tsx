@@ -28,6 +28,7 @@ function ShopContent() {
 
   // Filters
   const [searchQuery, setSearchQuery] = useState(initialQuery);
+  const [teamCollection, setTeamCollection] = useState(searchParams.get('collection') === 'team');
   const [selectedCategory, setSelectedCategory] = useState<string>(
     initialCategory === 't-shirts' || initialCategory === 'hoodies' ? initialCategory : 'all'
   );
@@ -44,6 +45,7 @@ function ShopContent() {
     const qParam = searchParams.get('q');
     const catParam = searchParams.get('category');
     const typeParam = searchParams.get('type');
+    setTeamCollection(searchParams.get('collection') === 'team');
     if (qParam !== null) setSearchQuery(qParam);
     if (catParam === 't-shirts' || catParam === 'hoodies' || catParam === 'all') {
       setSelectedCategory(catParam);
@@ -147,6 +149,8 @@ function ShopContent() {
       .filter((p) => {
         const mainCat = resolveMainCategory(p);
         const matchesCategory = selectedCategory === 'all' || mainCat === selectedCategory;
+        const collectionText = `${p.collection_name || ''} ${p.intended_usage || ''} ${p.name}`;
+        const matchesCollection = !teamCollection || /\b(team|corporate|uniforms?)\b/i.test(collectionText);
 
         const haystack = `${p.name} ${p.slug} ${p.style || ''} ${p.fabric || ''} ${p.fit || ''}`.toLowerCase();
         const matchesType =
@@ -187,6 +191,7 @@ function ShopContent() {
 
         return (
           matchesCategory &&
+          matchesCollection &&
           matchesType &&
           matchesFabric &&
           matchesGsm &&
@@ -216,6 +221,7 @@ function ShopContent() {
       });
   }, [
     products,
+    teamCollection,
     searchQuery,
     selectedCategory,
     selectedType,
@@ -229,6 +235,7 @@ function ShopContent() {
   ]);
 
   const resetFilters = () => {
+    setTeamCollection(false);
     setSearchQuery('');
     setSelectedCategory('all');
     setSelectedType('all');
@@ -271,6 +278,9 @@ function ShopContent() {
             >
               Hoodies
             </Link>
+            <button type="button" aria-pressed={teamCollection} onClick={() => setTeamCollection(!teamCollection)} className="px-4 py-2 rounded-xl border border-slate-500/50 text-xs font-semibold">
+              {teamCollection ? 'Clear Team / Corporate' : 'Team / Corporate'}
+            </button>
           </div>
         </div>
       </section>
